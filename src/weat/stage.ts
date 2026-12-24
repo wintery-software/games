@@ -1503,13 +1503,16 @@ export class Stage {
   private drawApart(isOn: boolean, outlined: readonly number[]) {
     const { background } = this.scene
     this.scene.background = null
-    this.gl.shadowMap.autoUpdate = false
+    // (Nothing has moved since the picture itself was drawn: neither shadows, places nor joints are worked out again.)
+    this.gl.shadowMap.autoUpdate = this.scene.matrixWorldAutoUpdate = false
+    const { render } = this.gl.info
+    const again = () => (render.frame--, this.gl.render(this.scene, this.camera))
     this.gl.setClearColor('#000000', 0)
     if (isOn) {
       this.isVeil.value = 1
       this.camera.layers.set(VEIL_LAYER)
       this.gl.setRenderTarget(this.veilTarget)
-      this.gl.render(this.scene, this.camera)
+      again()
       this.isVeil.value = 0
     }
     this.gl.setRenderTarget(this.figureTarget)
@@ -1519,7 +1522,7 @@ export class Stage {
       this.scene.overrideMaterial = material
       this.camera.layers.disableAll()
       for (const layer of layers) this.camera.layers.enable(layer)
-      this.gl.render(this.scene, this.camera)
+      again()
     }
     const others = new Set(this.outlined.values())
     for (const who of ['foe', 'other', 'foeInDark'] as const) if (others.has(who) && (isOn || who === 'foeInDark')) outline(this.flats[who], [OUTLINES[who]])
@@ -1528,6 +1531,7 @@ export class Stage {
     this.scene.overrideMaterial = null
     this.camera.layers.set(0)
     this.scene.background = background
+    this.scene.matrixWorldAutoUpdate = true
   }
 
   /** The sun over what is looked at, moved by whole pixels of its shadow map, so the shadows' edges keep still; as it goes on in the sky, those pixels turn about where it shone last, so that the edges near there do too. */
