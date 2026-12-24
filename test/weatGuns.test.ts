@@ -87,11 +87,11 @@ describe('a gun', () => {
       }
       return shots()
     }
-    for (const kind of ['mp5', 'ddm4', 'ar15', 'vector', 'glock18'] as const) {
+    for (const kind of ['mp5', 'ddm4', 'ar15', 'ak47', 'mcx', 'm14', 'sks', 'vector', 'glock18'] as const) {
       const everyMs = GUNS[kind].everyS * 1000 + 7
-      expect(fired(kind, everyMs, everyMs * 9), kind).toBeGreaterThanOrEqual(9)
+      expect(fired(kind, everyMs, Math.ceil(everyMs * 0.09) * 100), kind).toBeGreaterThanOrEqual(9)
     }
-    expect(fired('ar15', 20, 1500)).toBeLessThanOrEqual(1 + Math.ceil(1.65 / (0.25 * 0.85)))
+    expect(fired('ar15', 20, 1500)).toBeLessThanOrEqual(1 + Math.ceil(1.65 / (GUNS.ar15.everyS * 0.85)))
     expect(fired('huntingRifle', 20, 3000)).toBe(3)
   })
   test('that is filled by a clip flings it out, empty, with its last round, and no other gun does', () => {
@@ -171,6 +171,8 @@ test('a gun weighs what the real one does with its magazine empty, and the round
 test('what fires by itself does so as fast as the real one (rounds a minute)', () => {
   const perMinute = (k: GunKind) => Math.round(60 / GUNS[k].everyS)
   expect([perMinute('mp5'), perMinute('vector'), perMinute('glock18')]).toEqual([800, 1200, 1200])
+  expect([perMinute('ar15'), perMinute('ddm4')]).toEqual([800, 800])
+  for (const [kind, least, most] of [['ak47', 600, 650], ['mcx', 800, 900], ['m14', 700, 750]] as const) expect(perMinute(kind) >= least && perMinute(kind) <= most, kind).toBe(true)
 })
 
 test('the pistol that fires by itself is the rarest thing in the shop', () => {
