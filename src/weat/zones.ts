@@ -8,6 +8,7 @@
 //
 // All the numbers of it are here: ZONES, and the constants after it. The page and the server go by the same.
 
+import { isLand } from './grid'
 import { isWithin } from './places'
 import type { RobotKind } from './robots'
 
@@ -72,7 +73,8 @@ export const ZONES = {
 } satisfies Record<string, Zone>
 
 export type ZoneId = keyof typeof ZONES
-export const ZONE_IDS = Object.keys(ZONES) as ZoneId[]
+/** Those whose land is there (LAND_PARTS): a part of the city that is still to be made has its zones told already. */
+export const ZONE_IDS = (Object.keys(ZONES) as ZoneId[]).filter((id) => isLand(ZONES[id].at[0], ZONES[id].at[1]))
 export const zoneOf = (id: ZoneId): Zone => ZONES[id]
 /** Whether its levels stand still: a zone to begin in, and to live in. */
 export const isSteady = (id: ZoneId) => zoneOf(id).most === undefined
