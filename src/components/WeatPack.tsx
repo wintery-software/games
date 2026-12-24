@@ -13,8 +13,8 @@ import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
 import { affixCategory, affixName, affixQuality, isOfAffix, type AffixId } from '@/weat/affixes'
 import { effectOf, type EffectKind } from '@/weat/effectKinds'
 import { CLOTHES, isClothing, WEAR_NAMES, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
-import { GearName } from '@/components/WeatGearName'
-import { QUALITY_CELL, QUALITY_TEXT } from '@/components/weatQuality'
+import { GearName, QualityMark } from '@/components/WeatGearName'
+import { QUALITY_TEXT } from '@/components/weatQuality'
 import { type Gear, gearIn, gearOf, type GearKind, HAND_SLOTS, isRemedy, isSpoiled, movesTogether, placeFor, type Stack, swingCost, takesOf, type Weapon } from '@/weat/gear'
 import { gainOf, toldOf, type Told } from '@/weat/gains'
 import type { StatId } from '@/weat/weaponAffixes'
@@ -25,7 +25,7 @@ import type { Play, Using } from '@/weat/play'
 import { holdPointer } from '@/weat/pointers'
 import { goRound, RING } from '@/weat/ring'
 import { loadMost, loadOf, overload } from '@/weat/stats'
-import { BAR, KEY, LABEL, MARK, NAME, NOTE, PANEL, SMALL } from '@/weat/style'
+import { BAR, KEY, LABEL, MARK, NAME, NOTE, PANEL, SMALL, WORDS } from '@/weat/style'
 
 // What a survivor carries, on the screen: the nine things at hand (PackBar) and all of the pack (PackDialog).
 // What each thing is and does is weat/gear.ts's.
@@ -35,17 +35,17 @@ type Drag = { from: Place | null; under: Place | null; /** What goes with it. */
 const dragOver = (place: Place, drag?: Drag) => (!drag || drag.from === null ? null : drag.under === place ? 'here' : 'elsewhere')
 /** A count lies over its thing's picture: edged, to be read on any. */
 const COUNT = '[paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--secondary)]'
-const COUNT_CHOSEN = '[-webkit-text-stroke-color:var(--color-sky-200)] dark:[-webkit-text-stroke-color:var(--color-sky-300)]'
+const COUNT_CHOSEN = '[-webkit-text-stroke-color:var(--chosen)]'
 /** What is dark is seen on a dark place by the light edge round its picture. */
-const EDGE = 'drop-shadow-[0_0_1px_rgb(255_255_255/0.7),0_0_1px_rgb(255_255_255/0.5)]'
+const EDGE = 'drop-shadow-[0_0_1px_color-mix(in_oklab,var(--foreground)_70%,transparent),0_0_1px_color-mix(in_oklab,var(--foreground)_50%,transparent)]'
 /** Under so much of what it lasts a weapon's bar, or a food's, is red; a food's under so much, amber. */
 const WORN = 0.25
 const STALE = 0.5
 /** A food with more than this of its time left has no bar yet. */
 const FRESH = 0.99
 /** The time a food has left, while the fridge makes it longer. */
-const COLD_TEXT = 'text-sky-700 dark:text-sky-300'
-const COLD_BAR = 'bg-sky-400'
+const COLD_TEXT = 'text-highlight'
+const COLD_BAR = 'bg-cold'
 /** The time food has left is read again so often. */
 const LOOK_AGAIN_MS = 30_000
 const MINUTE_MS = 60_000
@@ -69,8 +69,8 @@ export function UseRing({ using: { s, from }, className }: { using: Pick<Using, 
   const circle = { cx: 20, cy: 20, r: RING.r, strokeWidth: RING.width, fill: 'none', pathLength: 1 }
   return (
     <svg viewBox={RING.viewBox} aria-hidden className={cn('pointer-events-none absolute top-1/2 left-1/2 !size-10 max-w-full -translate-1/2 -rotate-90', className)}>
-      <circle {...circle} className="stroke-slate-950/25" />
-      <circle ref={arc} {...circle} className="stroke-sky-500 [stroke-dasharray:1]" />
+      <circle {...circle} className="stroke-shade/25" />
+      <circle ref={arc} {...circle} className="stroke-using [stroke-dasharray:1]" />
     </svg>
   )
 }
@@ -92,13 +92,13 @@ function barOf(stack: Stack, now: number, isInFridge: boolean): { share: number;
   const gear = gearIn(stack)
   if (gear.is === 'weapon' || gear.is === 'gun') {
     const share = stack.left === undefined ? 1 : stack.left / gear.hits
-    return share < 1 ? { share, colour: share < WORN ? 'bg-red-500' : 'bg-emerald-500' } : null
+    return share < 1 ? { share, colour: share < WORN ? 'bg-danger' : 'bg-unworn' } : null
   }
   const fresh = freshness(stack, now, isInFridge)
   if (!fresh) return null
   const { share, isCold } = fresh
   if (isCold) return { share, colour: COLD_BAR }
-  return share < FRESH ? { share, colour: share < WORN ? 'bg-red-500' : share < STALE ? 'bg-amber-400' : 'bg-emerald-500' } : null
+  return share < FRESH ? { share, colour: share < WORN ? 'bg-danger' : share < STALE ? 'bg-warning' : 'bg-unworn' } : null
 }
 
 /** One place of the pack: its thing, how many, how worn or how fresh, and how far through using it one is. `drag`: what is dragged from it, or over it. All else of it is in its tip. */
@@ -109,15 +109,15 @@ export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNu
   return (
     <Tip side={tipSide} isTapped={false} content={gear && <Details name={<GearName stack={stack!} />} facts={factsOf(stack!, now, isInFridge)} affixes={affixFacts(stack!)} />}>
       <GlassButtonGroupItem data-place={place} data-has={stack ? '' : undefined} aria-label={gear ? gear.name : '空'} aria-pressed={isOn} aria-keyshortcuts={isNumbered ? `${i + 1}` : undefined} className={cn('relative w-full min-w-0 !px-0', stack && 'touch-none', placeLook(isOn, dragOver(place, drag)))} onMouseDown={keepNoFocus} onClick={onPick}>
-        {!!stack?.q && <span className={cn('absolute inset-1 rounded-lg ring-[1.5px] ring-inset max-sm:inset-x-px', QUALITY_CELL[stack.q], isOn && 'bg-transparent')} />}
+        <QualityMark q={stack?.q} isOn={isOn} />
         {stack && <Picture src={pictureOf(stack.kind)} className={cn('relative size-9', isSpoiled(stack, now) && 'grayscale', (drag?.from === place || (drag && drag.from !== null && drag.others?.includes(place))) && 'opacity-30')} />}
         {!stack && empty}
         {isNumbered && <span className={cn(SMALL, 'absolute top-1 left-1.5', COUNT, isOn && COUNT_CHOSEN)}>{i + 1}</span>}
         {stack && (stack.n > 1 || stack.loaded !== undefined) && <span className={cn(SMALL, 'absolute right-1 bottom-1', (bar || stack.loaded !== undefined) && 'bottom-2', COUNT, isOn && COUNT_CHOSEN)}>{stack.loaded ?? stack.n}</span>}
         {using?.slot === i && <UseRing using={using} />}
         {bar && (
-          <span className={cn(BAR, 'absolute inset-x-1.5 bottom-1 h-[3px]', isOn && 'bg-slate-950/40')}>
-            <span className={cn('block h-full', bar.colour, isOn && bar.colour === COLD_BAR && 'bg-sky-700')} style={{ width: `${bar.share * 100}%` }} />
+          <span className={cn(BAR, 'absolute inset-x-1.5 bottom-1 h-[3px]', isOn && 'bg-shade/40')}>
+            <span className={cn('block h-full', bar.colour, isOn && bar.colour === COLD_BAR && 'bg-cold-chosen')} style={{ width: `${bar.share * 100}%` }} />
           </span>
         )}
       </GlassButtonGroupItem>
@@ -469,7 +469,7 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer, onCodex }: Pa
         {(gear || many.length > 1) && (
           <>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span className={NAME}>{stack ? <GearName stack={stack} /> : `已选取 ${many.length} 项`}</span>
+              <span className={NAME}>{stack ? <GearName stack={stack} /> : <><span className={WORDS}>已选取</span> {many.length} 项</>}</span>
               <div className="ml-auto flex gap-2">
                 {on ? (
                   <GlassButton size="md" aria-keyshortcuts="F" onClick={useIt}>
@@ -613,7 +613,7 @@ export function Load({ own }: { own: Sheet }) {
   const over = overload(own)
   return (
     <>
-      <span className={!over ? '' : over < 0.5 ? 'text-amber-600 dark:text-amber-400' : over < 1 ? 'text-destructive' : 'font-bold text-destructive'}>{loadOf(own).toFixed(1)}</span> / {loadMost(own).value} kg
+      <span className={!over ? '' : over < 0.5 ? 'text-warning' : over < 1 ? 'text-destructive' : 'font-bold text-destructive'}>{loadOf(own).toFixed(1)}</span> / {loadMost(own).value} kg
     </>
   )
 }
@@ -633,12 +633,17 @@ const leftText = (left: number | undefined, most: number) => (most === Infinity 
 export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): FactRow[] {
   const gear: Gear = gearIn(stack)
   const plain = { kind: stack.kind, q: stack.q }
-  const and = (value: string, stat: StatId) => (
-    <>
-      <span className="whitespace-nowrap">{value}</span>
-      <Gain {...gainOf(stack, stat)} />
-    </>
-  )
+  const and = (value: string, stat: StatId) => {
+    const more = gainOf(stack, stat)
+    return more.gain ? (
+      <>
+        <span className="whitespace-nowrap">{value}</span>
+        <Gain {...more} />
+      </>
+    ) : (
+      value
+    )
+  }
   const weight: [string, string] = ['重量', `${+(gear.kg * stack.n).toFixed(3)} kg`]
   if (gear.is === 'weapon') {
     const bare = gearIn(plain) as Weapon
@@ -677,7 +682,7 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
   // (What an affix gives is told with it.)
   const gives = (Object.entries(gear.gives ?? {}) as [EffectKind, number][]).filter(([k]) => !isOfAffix(k))
   return [
-    ['用时', `${takesOf(gear)} 秒`],
+    ['使用时间', `${takesOf(gear)} 秒`],
     ...(gear.health ? [['血量', `+${gear.health}`] as [string, string]] : []),
     ...(gear.stamina ? [['体力', `+${gear.stamina}`] as [string, string]] : []),
     ...(gear.cures?.length ? [['解除', gear.cures.map((k) => effectOf(k).name).join('、')] as [string, string]] : []),
@@ -687,7 +692,7 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
   ]
 }
 /** How long food has left. */
-const lifeText = (ms: number) => (ms <= 0 ? '已变质' : `剩余 ${longText(ms)}`)
+const lifeText = (ms: number) => (ms <= 0 ? '已变质' : <><span className={WORDS}>剩余</span> {longText(ms)}</>)
 /** So long, in the largest unit there is one of. */
 function longText(ms: number) {
   if (ms >= DAY_MS) return `${Math.round(ms / DAY_MS)} 天`

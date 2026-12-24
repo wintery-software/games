@@ -96,11 +96,14 @@ describe('getting in and out', () => {
     w.hear('b', { t: 'act', fixture: `seat ${c.id}`, ask: {} })
     expect([p.drives, q.drives]).toEqual([c.id, null])
   })
-  test('whoever lies dead at its wheel is laid beside it, with what they had', () => {
-    const { w, c, p } = scene({ driver: 'dead' })
-    board(w, c)
-    expect(p.drives).toBe(c.id)
-    expect([...w.drops.values()].some((d) => d.kind === 'coins')).toBe(true)
+  test('whoever lies dead at its wheel is laid beside it, with what they had: no coins', () => {
+    const lie = Array.from({ length: 6 }, () => {
+      const { w, c, p } = scene({ driver: 'dead' })
+      board(w, c)
+      expect(p.drives).toBe(c.id)
+      return [...w.drops.values()].map((d) => d.kind)
+    }).flat()
+    expect(lie).not.toContain('coins')
   })
   /** Cars that stand around a place in this one's own frame: so far along it and across it, and turned so. */
   const hem = (w: World, c: Car, at: [along: number, across: number, turn: number][]) =>

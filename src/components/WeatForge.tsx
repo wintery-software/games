@@ -13,7 +13,7 @@ import type { PanelProps } from '@/components/WeatRoom'
 import { affixesMost } from '@/weat/affixes'
 import { AFFIX_COST, canForge, lookOf, partsIn, scrapOf, type ForgeAsk, type ForgeShows } from '@/weat/forge'
 import { gearOf } from '@/weat/gear'
-import { BODY, NAME, NOTE, PANEL, WHOLE } from '@/weat/style'
+import { BODY, NAME, NOTE, PANEL, VALUE, WHOLE } from '@/weat/style'
 
 /** The workbench at home (weat/forge.ts): the weapons in the pack, and of one picked its numbers, with how much of each its affixes have done, and its affixes, those it has and those there is room for, each with what it costs in parts of those there are. What may come of one is not told (the user's choice, 2026-12-23): it is there to be found out. */
 export function ForgeDialog({ fixture, own, shows, ask, pictureOf }: PanelProps) {
@@ -37,7 +37,7 @@ export function ForgeDialog({ fixture, own, shows, ask, pictureOf }: PanelProps)
       <DialogHead title={fixture.name}>
         <span className={cn(NOTE, 'flex items-center gap-1.5')}>
           <Picture src={pictureOf('parts')} className="size-6" />
-          零件 {parts}
+          零件 <span className={VALUE}>{parts}</span>
         </span>
       </DialogHead>
       {!stack && <p className={cn(BODY, 'text-muted-foreground')}>背包内无武器</p>}

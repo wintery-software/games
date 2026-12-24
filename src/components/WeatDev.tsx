@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Copy, ExternalLink, RotateCcw, X } from 'lucide-react'
 
+import { colourOf } from '@/components/colours'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
@@ -236,7 +237,7 @@ function MapSection({ play, state, act }: { play: Play; state: State; act: (what
   const { goTo, hears, buttons } = useMapSheet(play, canvas, {
     openScale: OPEN_SCALE,
     arrowPx: 8,
-    marks: [...state.others.map(({ x, z }) => ({ x, z, color: '#64748b' })), ...(state.look ? [{ ...state.look, color: '#f59e0b' }] : []), ...(place ? [{ ...place, color: '#a855f7' }] : [])],
+    marks: [...state.others.map(({ x, z }) => ({ x, z, color: colourOf('map-other') })), ...(state.look ? [{ ...state.look, color: colourOf('map-look') }] : []), ...(place ? [{ ...place, color: colourOf('map-place') }] : [])],
     onTap: (to, x, y, timeMs) => {
       const was = tapped.current
       const isDouble = timeMs - was.at < DOUBLE_TAP_MS && Math.hypot(x - was.x, y - was.y) < DOUBLE_TAP_PX
