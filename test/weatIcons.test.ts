@@ -24,7 +24,7 @@ describe("Weat's icons", () => {
     for (const action of ['fire', 'attack', 'jump', 'reload', 'brake', 'getOut'] as const) expect(WEAT_ICONS.has(PAD_BUTTONS[action]), action).toBe(true)
   })
   it('have rows of one length', () => {
-    for (const rows of [...WEAT_ICONS.values(), ...Object.values(TURN_SIGNS), ...Object.values(TURN_SIGNS_SMALL)]) {
+    for (const rows of [...[...WEAT_ICONS.values()].filter((i) => typeof i !== 'string'), ...Object.values(TURN_SIGNS), ...Object.values(TURN_SIGNS_SMALL)]) {
       expect(new Set(rows.map((r) => r.length)).size, rows.join('\n')).toBe(1)
       expect(rows.join('')).toMatch(/^[#o.]+$/)
     }

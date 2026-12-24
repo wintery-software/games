@@ -54,83 +54,52 @@ import {
 import type { IconSvgElement } from '@hugeicons/react'
 
 import type { SquareIcon } from '@/components/Icon'
+import { PIXELARTICONS } from '@/components/pixelarticons'
 import { art } from '@/weat/pixels'
 
-// The icons of Weat's screens, each in squares under the Hugeicon it stands for (Icon.tsx): `#` its colour, `o` a second
-// one, `.` nothing. 12 squares by 12 fill a button's 24 px; what stands in a line of text or on a corner is as small as
-// that. A new icon on a screen of Weat's gets its picture here (test/weatIcons.test.ts). Some are after pixelarticons
-// (MIT, https://pixelarticons.com).
-
-const flipped = (rows: SquareIcon) => rows.map((row) => [...row].reverse().join(''))
-
-const LEFT = art(`
-  ....#
-  ...##
-  ..##.
-  .##..
-  .##..
-  ..##.
-  ...##
-  ....#`)
-const TURN_BACK = art(`
-  ............
-  ............
-  ....#.......
-  ...##.......
-  ..#######...
-  ...##....#..
-  ....#....#..
-  .........#..
-  .........#..
-  ......###...
-  ............
-  ............`)
-const AGAIN = art(`
-  ............
-  .......#....
-  .......##...
-  ..########..
-  .#.....##...
-  .#.....#..#.
-  .#..#.....#.
-  ...##.....#.
-  ..########..
-  ...##.......
-  ....#.......
-  ............`)
-const OUT = art(`
-  ............
-  .######.....
-  .#..........
-  .#......#...
-  .#......##..
-  .#..#######.
-  .#..#######.
-  .#......##..
-  .#......#...
-  .#..........
-  .######.....
-  ............`)
+// The icons of Weat's screens, each in squares under the Hugeicon it stands for (Icon.tsx). A new icon on a screen of
+// Weat's gets its picture here (test/weatIcons.test.ts): pixelarticons' own wherever the library has it, and only else one
+// drawn here, `#` its colour, `o` a second one, `.` nothing.
 
 export const WEAT_ICONS: ReadonlyMap<IconSvgElement, SquareIcon> = new Map<IconSvgElement, SquareIcon>([
-  [ArrowLeft01Icon, LEFT],
-  [ArrowRight01Icon, flipped(LEFT)],
-  [
-    ArrowUp01Icon,
-    art(`
-      ...##...
-      ..####..
-      .##..##.
-      ##....##`),
-  ],
-  [
-    ArrowDown01Icon,
-    art(`
-      ##....##
-      .##..##.
-      ..####..
-      ...##...`),
-  ],
+  [ArrowLeft01Icon, PIXELARTICONS.chevronLeft],
+  [ArrowRight01Icon, PIXELARTICONS.chevronRight],
+  [ArrowUp01Icon, PIXELARTICONS.chevronUp],
+  [ArrowDown01Icon, PIXELARTICONS.chevronDown],
+  [Cancel01Icon, PIXELARTICONS.close],
+  [PlusSignIcon, PIXELARTICONS.plus],
+  [MinusSignIcon, PIXELARTICONS.minus],
+  [DragDropIcon, PIXELARTICONS.move],
+  [ArrowExpand01Icon, PIXELARTICONS.expand],
+  [ArrowShrink02Icon, PIXELARTICONS.collapse],
+  [RotateCcwIcon, PIXELARTICONS.undo],
+  [RotateCwIcon, PIXELARTICONS.redo],
+  [Refresh01Icon, PIXELARTICONS.reload],
+  [ReloadIcon, PIXELARTICONS.reload],
+  [Logout01Icon, PIXELARTICONS.logout],
+  [Logout03Icon, PIXELARTICONS.logout],
+  [Search01Icon, PIXELARTICONS.search],
+  [Settings01Icon, PIXELARTICONS.settingsCog],
+  [Loading03Icon, PIXELARTICONS.loader],
+  [DashboardSquare01Icon, PIXELARTICONS.layout],
+  [BubbleChatIcon, PIXELARTICONS.messageText],
+  [StopIcon, PIXELARTICONS.stop],
+  [HospitalBed01Icon, PIXELARTICONS.hotelBed],
+  [Gps01Icon, PIXELARTICONS.gps],
+  [Location01Icon, PIXELARTICONS.mapPin],
+  [VolumeHighIcon, PIXELARTICONS.volume3],
+  [ComputerIcon, PIXELARTICONS.monitor],
+  [LanguageSquareIcon, PIXELARTICONS.languages],
+  [GameController03Icon, PIXELARTICONS.gamepad],
+  [PlayCircleIcon, PIXELARTICONS.play],
+  [MapsIcon, PIXELARTICONS.map],
+  [UserIcon, PIXELARTICONS.user],
+  [MessageQuestionIcon, PIXELARTICONS.circleQuestion],
+  [SkullIcon, PIXELARTICONS.skull],
+  [Apple01Icon, PIXELARTICONS.apple],
+  [TShirtIcon, PIXELARTICONS.shirt],
+
+  // Drawn for Weat, as the library has none: 12 squares by 12.
   [
     ArrowUpDoubleIcon,
     art(`
@@ -148,234 +117,6 @@ export const WEAT_ICONS: ReadonlyMap<IconSvgElement, SquareIcon> = new Map<IconS
       ............`),
   ],
   [
-    ArrowExpand01Icon,
-    art(`
-      ............
-      ......#####.
-      .........##.
-      ........#.#.
-      .......#..#.
-      ......#...#.
-      .#...#......
-      .#..#.......
-      .#.#........
-      .##.........
-      .#####......
-      ............`),
-  ],
-  [
-    ArrowShrink02Icon,
-    art(`
-      ..........#.
-      ......#..#..
-      ......#.#...
-      ......##....
-      ......#####.
-      ............
-      ............
-      .#####......
-      ....##......
-      ...#.#......
-      ..#..#......
-      .#..........`),
-  ],
-  [
-    DragDropIcon,
-    art(`
-      .....##.....
-      ....####....
-      .....##.....
-      .....##.....
-      .#...##...#.
-      ############
-      ############
-      .#...##...#.
-      .....##.....
-      .....##.....
-      ....####....
-      .....##.....`),
-  ],
-  [RotateCcwIcon, TURN_BACK],
-  [RotateCwIcon, flipped(TURN_BACK)],
-  [Refresh01Icon, AGAIN],
-  [ReloadIcon, AGAIN],
-  [Logout01Icon, OUT],
-  [Logout03Icon, OUT],
-  [
-    Cancel01Icon,
-    art(`
-      ............
-      ............
-      ..#......#..
-      ..##....##..
-      ...##..##...
-      ....####....
-      ....####....
-      ...##..##...
-      ..##....##..
-      ..#......#..
-      ............
-      ............`),
-  ],
-  [
-    PlusSignIcon,
-    art(`
-      ............
-      ............
-      .....##.....
-      .....##.....
-      .....##.....
-      ..########..
-      ..########..
-      .....##.....
-      .....##.....
-      .....##.....
-      ............
-      ............`),
-  ],
-  [
-    MinusSignIcon,
-    art(`
-      ............
-      ............
-      ............
-      ............
-      ............
-      ..########..
-      ..########..
-      ............
-      ............
-      ............
-      ............
-      ............`),
-  ],
-  [
-    Add01Icon,
-    art(`
-      ..##..
-      ..##..
-      ######
-      ######
-      ..##..
-      ..##..`),
-  ],
-  [
-    Search01Icon,
-    art(`
-      ............
-      ...####.....
-      ..#....#....
-      .#......#...
-      .#......#...
-      .#......#...
-      .#......#...
-      ..#....#....
-      ...####.#...
-      .........#..
-      ..........#.
-      ............`),
-  ],
-  [
-    Settings01Icon,
-    art(`
-      .....##.....
-      ..##.##.##..
-      ..########..
-      ...##..##...
-      .###....###.
-      ###......###
-      ###......###
-      .###....###.
-      ...##..##...
-      ..########..
-      ..##.##.##..
-      .....##.....`),
-  ],
-  [
-    Loading03Icon,
-    art(`
-      .....##.....
-      .....##.....
-      ..#..##..#..
-      ...#....#...
-      ............
-      ###......###
-      ###......###
-      ............
-      ...#....#...
-      ..#..##..#..
-      .....##.....
-      .....##.....`),
-  ],
-  [
-    DashboardSquare01Icon,
-    art(`
-      ............
-      ............
-      ..########..
-      .#........#.
-      .##########.
-      .#..#.....#.
-      .#..#.....#.
-      .#..#.....#.
-      .#..#.....#.
-      ..########..
-      ............
-      ............`),
-  ],
-
-  // The screen's own.
-  [
-    FavouriteIcon,
-    art(`
-      .##.##.
-      #######
-      #######
-      #######
-      .#####.
-      ..###..
-      ...#...`),
-  ],
-  [
-    FlashIcon,
-    art(`
-      ...###.
-      ..###..
-      .###...
-      ######.
-      ...###.
-      ..###..
-      ..#....`),
-  ],
-  [
-    UserMultipleIcon,
-    art(`
-      ..##..#.
-      .####..#
-      .####..#
-      ..##..#.
-      ........
-      .####.#.
-      ######.#
-      ######.#`),
-  ],
-  [
-    BubbleChatIcon,
-    art(`
-      ............
-      ..########..
-      .#........#.
-      .#........#.
-      .#.####...#.
-      .#........#.
-      .#.##.....#.
-      .#........#.
-      .#.#######..
-      .##.........
-      .#..........
-      ............`),
-  ],
-  [
     PunchIcon,
     art(`
       ............
@@ -390,252 +131,6 @@ export const WEAT_ICONS: ReadonlyMap<IconSvgElement, SquareIcon> = new Map<IconS
       ..#......#..
       ..#......#..
       ..########..`),
-  ],
-  [
-    StopIcon,
-    art(`
-      ............
-      ............
-      ..########..
-      ..########..
-      ..########..
-      ..########..
-      ..########..
-      ..########..
-      ..########..
-      ..########..
-      ............
-      ............`),
-  ],
-  [
-    HospitalBed01Icon,
-    art(`
-      ............
-      ............
-      #...........
-      #..##.......
-      #..##.######
-      #..##.#....#
-      ############
-      #..........#
-      ############
-      #..........#
-      #..........#
-      ............`),
-  ],
-
-  // The map, and the way there.
-  [
-    Gps01Icon,
-    art(`
-      ............
-      .....##.....
-      .....##.....
-      ....####....
-      ...#....#...
-      .###....###.
-      .###....###.
-      ...#....#...
-      ....####....
-      .....##.....
-      .....##.....
-      ............`),
-  ],
-  [
-    Location01Icon,
-    art(`
-      ............
-      ...######...
-      ..##....##..
-      .##..##..##.
-      .##.####.##.
-      .##.####.##.
-      .##..##..##.
-      ..##....##..
-      ...##..##...
-      ....####....
-      .....##.....
-      ............`),
-  ],
-  [
-    WalkingIcon,
-    art(`
-      .....##.....
-      .....##.....
-      ............
-      ...#####....
-      ..#.##.##...
-      ..#.##...#..
-      ....###.....
-      ....#.##....
-      ...##..#....
-      ...#...##...
-      ..##....#...
-      ..#.....##..`),
-  ],
-
-  // The kinds of the settings.
-  [
-    VolumeHighIcon,
-    art(`
-      ............
-      ....##...#..
-      ...###....#.
-      ..####.#..#.
-      ######..#.#.
-      ######..#.#.
-      ######..#.#.
-      ######..#.#.
-      ..####.#..#.
-      ...###....#.
-      ....##...#..
-      ............`),
-  ],
-  [
-    ComputerIcon,
-    art(`
-      ............
-      ############
-      #..........#
-      #..........#
-      #..........#
-      #..........#
-      #..........#
-      ############
-      .....##.....
-      ...######...
-      ............
-      ............`),
-  ],
-  [
-    LanguageSquareIcon,
-    art(`
-      ............
-      ...######...
-      ..#..##..#..
-      .#..#..#..#.
-      .##########.
-      .#..#..#..#.
-      .#..#..#..#.
-      .##########.
-      .#..#..#..#.
-      ..#..##..#..
-      ...######...
-      ............`),
-  ],
-  [
-    GameController03Icon,
-    art(`
-      ............
-      ............
-      ..########..
-      .#........#.
-      #..#.....#.#
-      #.###..#...#
-      #..#.......#
-      #..........#
-      #..######..#
-      .##......##.
-      ............
-      ............`),
-  ],
-  [
-    PlayCircleIcon,
-    art(`
-      ...######...
-      ..#......#..
-      .#..#.....#.
-      #...##.....#
-      #...###....#
-      #...####...#
-      #...####...#
-      #...###....#
-      #...##.....#
-      .#..#.....#.
-      ..#......#..
-      ...######...`),
-  ],
-  [
-    MapsIcon,
-    art(`
-      ............
-      ...##....##.
-      ..#.##..#.#.
-      .#..#.##..#.
-      .#..#..#..#.
-      .#..#..#..#.
-      .#..#..#..#.
-      .#..#..#..#.
-      .#..##.#..#.
-      .#.#..##.#..
-      .##....##...
-      ............`),
-  ],
-  [
-    UserIcon,
-    art(`
-      ....####....
-      ...#....#...
-      ...#....#...
-      ...#....#...
-      ....####....
-      ............
-      ...######...
-      ..#......#..
-      .#........#.
-      .#........#.
-      .##########.
-      ............`),
-  ],
-  [
-    MessageQuestionIcon,
-    art(`
-      ............
-      .##########.
-      #..........#
-      #...####...#
-      #......#...#
-      #....##....#
-      #..........#
-      #....##....#
-      #.#########.
-      ##..........
-      #...........
-      ............`),
-  ],
-
-  // The kinds of the codex.
-  [
-    SkullIcon,
-    art(`
-      ............
-      .##########.
-      ##........##
-      ##..#..#..##
-      ##..#..#..##
-      ##..#..#..##
-      ##........##
-      .###....###.
-      ..########..
-      ..#.#..#.#..
-      ..########..
-      ............`),
-  ],
-  [
-    BaseballBatIcon,
-    art(`
-      ..........##
-      ........##.#
-      .......#...#
-      ......#...#.
-      .....#...#..
-      ....#...#...
-      ...#...#....
-      ..#..##.....
-      ..###.......
-      .##...###...
-      ##....#.#...
-      #.....###...`),
   ],
   [
     GunIcon,
@@ -670,6 +165,22 @@ export const WEAT_ICONS: ReadonlyMap<IconSvgElement, SquareIcon> = new Map<IconS
       ............`),
   ],
   [
+    BaseballBatIcon,
+    art(`
+      ..........##
+      ........##.#
+      .......#...#
+      ......#...#.
+      .....#...#..
+      ....#...#...
+      ...#...#....
+      ..#..##.....
+      ..###.......
+      .##...###...
+      ##....#.#...
+      #.....###...`),
+  ],
+  [
     FirstAidKitIcon,
     art(`
       ............
@@ -683,38 +194,6 @@ export const WEAT_ICONS: ReadonlyMap<IconSvgElement, SquareIcon> = new Map<IconS
       .#...##...#.
       .#........#.
       .##########.
-      ............`),
-  ],
-  [
-    Apple01Icon,
-    art(`
-      ......##....
-      .....##.....
-      .....#......
-      ..###.###...
-      .#...#...#..
-      .#.......#..
-      .#.......#..
-      .#.......#..
-      .#.......#..
-      ..#.....#...
-      ..##...##...
-      ....###.....`),
-  ],
-  [
-    TShirtIcon,
-    art(`
-      ............
-      ..###..###..
-      .#...##...#.
-      #..........#
-      #..#....#..#
-      .###....###.
-      ...#....#...
-      ...#....#...
-      ...#....#...
-      ...#....#...
-      ...######...
       ............`),
   ],
   [
@@ -748,6 +227,68 @@ export const WEAT_ICONS: ReadonlyMap<IconSvgElement, SquareIcon> = new Map<IconS
       ...#....#...
       ....#..#....
       .....##.....`),
+  ],
+  [
+    WalkingIcon,
+    art(`
+      .....##.....
+      .....##.....
+      ............
+      ...#####....
+      ..#.##.##...
+      ..#.##...#..
+      ....###.....
+      ....#.##....
+      ...##..#....
+      ...#...##...
+      ..##....#...
+      ..#.....##..`),
+  ],
+
+  // Smaller than the library draws any: on a corner, or in a line of text.
+  [
+    Add01Icon,
+    art(`
+      ..##..
+      ..##..
+      ######
+      ######
+      ..##..
+      ..##..`),
+  ],
+  [
+    FavouriteIcon,
+    art(`
+      .##.##.
+      #######
+      #######
+      #######
+      .#####.
+      ..###..
+      ...#...`),
+  ],
+  [
+    FlashIcon,
+    art(`
+      ...###.
+      ..###..
+      .###...
+      ######.
+      ...###.
+      ..###..
+      ..#....`),
+  ],
+  [
+    UserMultipleIcon,
+    art(`
+      ..##..#.
+      .####..#
+      .####..#
+      ..##..#.
+      ........
+      .####.#.
+      ######.#
+      ######.#`),
   ],
 
   // What points at something in a lesson: a line round it, and its fill.
