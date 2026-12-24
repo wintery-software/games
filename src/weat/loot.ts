@@ -2,12 +2,13 @@
 // and how long it takes. A box is the same for everyone: emptied by one, it is empty for all until it fills again.
 
 import { gearOf, newStack, type GearKind, type Stack } from './gear'
-import type { Gun } from './guns'
+import { type Gun, GUNS } from './guns'
+import { numbers, numbersAt } from './numbers'
 import { rollQuality } from './quality'
 import { pick } from './robots'
 
 /** `s`: how long it is searched. `finds`: from so many things to so many. `shares`: how often each thing is among them. `luck`: how good they are (quality.ts); 1 without it. */
-type Box = { s: number; finds: readonly [number, number]; shares: Partial<Record<GearKind, number>>; luck?: number }
+type Box = { s: number; finds: [number, number]; shares: Partial<Record<GearKind, number>>; luck?: number }
 
 export const BOXES = {
   till: { s: 3, finds: [1, 1], shares: { energyBar: 4, painkiller: 2, chips: 3, chocolate: 3, cap: 1 } },
@@ -31,20 +32,35 @@ export const BOXES = {
 } satisfies Record<string, Box>
 export type BoxKind = keyof typeof BOXES
 export const boxOf = (kind: BoxKind): Box => BOXES[kind]
+export const BOX_KINDS = Object.keys(BOXES) as BoxKind[]
+for (const kind of BOX_KINDS) {
+  const box = boxOf(kind)
+  box.luck ??= 1
+  numbersAt(`box-${kind}`, {
+    s: [box, 's', 0.2, 60],
+    least: [box.finds, 0, 0, 10, 'whole'],
+    most: [box.finds, 1, 0, 10, 'whole'],
+    luck: [box, 'luck', 0, 10],
+    // (How often there is a gun in it is with all else of the guns: gunEdits.ts.)
+    ...Object.fromEntries(Object.keys(box.shares).flatMap((what) => (what in GUNS ? [] : [[what, [box.shares, what, 0, 100] as const]]))),
+  })
+}
 
 /** Emptied, a box has something in it again after so long: from so much to so much (ms). */
-export const REFILL_MS = [25 * 60_000, 45 * 60_000] as const
+const REFILL = numbers('refill', { leastMin: 25, mostMin: 45 }, { leastMin: [0.5, 1440], mostMin: [0.5, 1440] })
+export const refillMs = (rnd: () => number) => (REFILL.leastMin + rnd() * (REFILL.mostMin - REFILL.leastMin)) * 60_000
 /** A weapon left behind has been used, food has lain there for a while: so much of what it lasts is left, from and to. */
-const LEFT = [0.45, 1] as const
+const LEFT = [0.45, 1]
 /** An old gun has been through a war, and many hands since: so much of it is left. */
-const OLD_LEFT = [0.2, 0.65] as const
+const OLD_LEFT = [0.2, 0.65]
 /** Of what is found by the piece, up to so many at once. */
 const MANY_MAX = 3
 const MANY: ReadonlySet<GearKind> = new Set<GearKind>(['bandage', 'painkiller', 'energyBar', 'jerky', 'water', 'soda'])
 /** Rounds, so many at once. */
-const ROUNDS = [4, 12] as const
+const ROUNDS: [number, number] = [4, 12]
+numbersAt('found', { least: [LEFT, 0, 0.01, 1], most: [LEFT, 1, 0.01, 1], oldLeast: [OLD_LEFT, 0, 0.01, 1], oldMost: [OLD_LEFT, 1, 0.01, 1], roundsLeast: [ROUNDS, 0, 1, 200, 'whole'], roundsMost: [ROUNDS, 1, 1, 200, 'whole'] })
 
-const between = ([a, b]: readonly [number, number], rnd: () => number) => a + Math.floor(rnd() * (b - a + 1))
+const between = ([a, b]: readonly [number, number], rnd: () => number) => Math.min(a, b) + Math.floor(rnd() * (Math.abs(b - a) + 1))
 
 /** What is in a box as it is opened. */
 export function lootOf(kind: BoxKind, now: number, rnd: () => number): Stack[] {
