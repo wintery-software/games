@@ -4,7 +4,7 @@ import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { type Change, changeHeld, changeOf, COINS_MOST, SAFE_PLACES } from '@/weat/changes'
 import { World } from '@/weat/game'
-import { ATTRIBUTE_KINDS, freePoints, LEVEL_MAX, levelOf, POINTS_MAX } from '@/weat/attributes'
+import { ATTRIBUTE_KINDS, freePoints, levelMost, levelOf, POINTS_MAX } from '@/weat/attributes'
 import { bestKit } from '@/weat/bestKit'
 import { CODEX_ENTRIES } from '@/weat/codex'
 import { BENCH_MOST } from '@/weat/forge'
@@ -71,7 +71,7 @@ describe('everything of theirs at its most', () => {
   test('is so, and nothing they had is lost', () => {
     const p = someone()
     expect(makeAllFull(p, NOW, 500)).toBe(true)
-    expect(levelOf(p.xp!)).toEqual({ level: LEVEL_MAX, into: 0, need: 0 })
+    expect(levelOf(p.xp!)).toEqual({ level: levelMost(), into: 0, need: 0 })
     expect(p.points).toEqual(Object.fromEntries(ATTRIBUTE_KINDS.map((k) => [k, POINTS_MAX])))
     expect(freePoints(p.xp!, p.points!)).toBe(0)
     expect([p.coins, p.bench, p.effects, p.stamina]).toEqual([500, BENCH_MOST, {}, rested()])
@@ -110,7 +110,7 @@ describe('in the world', () => {
     w.takeNotes()
     expect(w.change('a', { do: 'full' })).toBe('ok')
     expect(toldTo(w, 'a')).toContainEqual(expect.objectContaining({ t: 'met' }))
-    expect([levelOf(p.xp).level, p.coins]).toEqual([LEVEL_MAX, COINS_MOST])
+    expect([levelOf(p.xp).level, p.coins]).toEqual([levelMost(), COINS_MOST])
     expect(w.takeNotes()).toEqual([expect.objectContaining({ id: 'a', is: 'coins', by: { why: 'admin' } })])
   })
   test('things and coins are there at once, and the coins are noted', () => {

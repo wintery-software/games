@@ -1,5 +1,5 @@
 // A player with all there is a most of at its most (worker/weatGifts.ts, a script alone asks for it): the last level, each
-// attribute as high as it goes (more points than a player ever earns), nothing that ails them, the best workbench, all of
+// attribute as high as it goes, nothing that ails them, the best workbench, all of
 // the codex, as many coins as are given at once; all they have full and as new, and the best of each sort of gear besides.
 // Nothing they had is lost.
 
