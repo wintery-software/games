@@ -385,7 +385,7 @@ describe('in a fight', () => {
     expect(f.z.stunS).toBeGreaterThan(0.8)
     expect(fight(withOne('knife', 'spikedGuard', 0.2), never).z.stunS).toBeLessThan(0.5)
   })
-  test('one killed with what counts kills teaches more, and is worth no more coins', () => {
+  test('one killed with what counts kills teaches more, and never brings coins', () => {
     const got = (s: Stack) => {
       const f = fight(s, never)
       f.z.health = 1
@@ -394,6 +394,7 @@ describe('in a fight', () => {
       return [f.p.xp, f.p.coins]
     }
     const [xp, coins] = got(newStack('sledgehammer', NOW))
+    expect(coins).toBe(0)
     expect(xp).toBe(zombieOf('walker').xp)
     expect(got(withOne('sledgehammer', 'killNotches', 0.4))).toEqual([Math.round(xp * 1.4), coins])
   })

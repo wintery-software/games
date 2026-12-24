@@ -6,7 +6,7 @@ import { GEAR, type GearKind } from './gear'
 import { CLOTHES_MODELS, GROCERY_MODELS } from './groceryModel'
 import { AMMO_MODELS, GUN_MODELS } from './gunModel'
 import { Builder } from './model'
-import type { DropKind } from './net'
+import type { DropKind, HeldKind } from './net'
 
 const WOOD = '#a9773f'
 const WOOD_DARK = '#6d4526'
@@ -136,10 +136,20 @@ const coins = (b: Builder) => {
   for (const [x, z, n] of [[0, 0, 5], [0.17, 0.05, 3], [-0.1, 0.15, 2], [-0.06, -0.17, 3]]) for (let i = 0; i < n; i++) b.tube(i % 2 ? '#d9a32e' : '#f0c24a', x + (i % 3) * 0.012, 0.02 + i * 0.04, z, 0.09, 0.036)
 }
 
+/** A crate of relief goods, as it is moved (work.ts): of cardboard, taped over, held by its sides. */
+export const CRATE = { w: 0.42, h: 0.3, d: 0.32 }
+export const crate = (b: Builder, c = '#b98d5b') => {
+  const { w, h, d } = CRATE
+  b.box(w, h, d, c, 0, 0, 0)
+  b.box(0.07, h + 0.006, d + 0.008, '#d9c08f', 0, 0, 0)
+  b.box(0.16, 0.1, 0.006, '#ece6d6', 0.11, h * 0.45, d / 2)
+}
+
 /** A thing by itself, for the hand and the ground. */
-export function gearModel(kind: DropKind) {
+export function gearModel(kind: DropKind | HeldKind) {
   const b = new Builder(kind.length)
   if (kind === 'coins') coins(b)
+  else if (kind === 'crate') crate(b)
   else MODELS[kind](b)
   return b.geometry()
 }

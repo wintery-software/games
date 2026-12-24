@@ -12,7 +12,7 @@ import { MAKES, type Make } from './cars'
 import { echoOf, type Size } from './echo'
 import { ENGINE_LOOPS, engineAt } from './engine'
 import type { Around, Bird, Ground, Sound, Stuff } from './hear'
-import type { ZoneId } from './rooms'
+import type { RoomZoneId } from './rooms'
 import sheet from './sounds.json'
 
 /** The file with the short sounds, and the one with the birds'; and where each lies in its own: [from, how long] (s). */
@@ -235,10 +235,10 @@ const ZONE_TURNS_S = 0.05
 const ZONE_GONE_S = 0.35
 /** Where the sounds of each zone of the room they are in go (acoustics.ts), and what of them rings on; as they are let through now. */
 type ZoneWay = { c: AudioContext; into: GainNode; rings: AudioNode | null; hz: BiquadFilterNode; gain: GainNode; now: { gain: number; hz: number } }
-const zones = new Map<ZoneId, ZoneWay>()
+const zones = new Map<RoomZoneId, ZoneWay>()
 
 /** The room the player is in now: how each of its zones is heard, and which echo, each by how large it is; null: none with any. Told every frame. */
-export function setAcoustics(now: { heard: Acoustics; echoes: ReadonlyMap<ZoneId, Size> } | null) {
+export function setAcoustics(now: { heard: Acoustics; echoes: ReadonlyMap<RoomZoneId, Size> } | null) {
   const c = audio()
   if (!c || c.state !== 'running') return
   for (const [id, way] of zones) {
@@ -313,7 +313,7 @@ export const loadSounds = () =>
   })
 
 /** Plays one, `far` units away, `k` (0 to 1) as hard as it can be; `zone`: of the room they are in, where it is. */
-export function playSound(name: Sound, far: number, k = 1, zone: ZoneId | null = null) {
+export function playSound(name: Sound, far: number, k = 1, zone: RoomZoneId | null = null) {
   const c = audio()
   const way = WAYS[name]
   if (!c || c.state !== 'running' || far > way.heard) return

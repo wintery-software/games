@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { acousticsOf, throughDoor } from '@/weat/acoustics'
 import { echoOf } from '@/weat/echo'
-import { entryOf, isFreeIn, originOf, wayToThing, zoneAt } from '@/weat/rooms'
+import { entryOf, isFreeIn, originOf, wayToThing, roomZoneAt } from '@/weat/rooms'
 import { SHOP_ROOMS } from '@/weat/rooms/shops'
 import { SwingDoor, SwingDoors } from '@/weat/swing'
 import { RUN_K, WALK_V } from '@/weat/walk'
@@ -93,7 +93,7 @@ describe('the small room between the shop and the range', () => {
     expect(both).toBeLessThan(0.35)
   })
   test('each place is in its zone', () => {
-    const at = (x: number, z: number) => zoneAt(PLAN, 3, { x: O.x + x, z: O.z + z })
+    const at = (x: number, z: number) => roomZoneAt(PLAN, 3, { x: O.x + x, z: O.z + z })
     expect([at(10, 25), at(10, 5), at(27, 29.5), at(10, 32), at(5, 29.5), at(28.5, 33)]).toEqual(['range', 'range', 'lock', 'shop', 'shop', 'shop'])
   })
 })

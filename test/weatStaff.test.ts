@@ -7,7 +7,7 @@ import { GUNS } from '@/weat/guns'
 import { HEIGHT } from '@/weat/grid'
 import type { FromWorld, News } from '@/weat/net'
 import { FARS_M, laneAt, PAPER, paperAt, RANGE_D } from '@/weat/range'
-import { isFreeIn, originOf, wayToPoint, zoneAt } from '@/weat/rooms'
+import { isFreeIn, originOf, wayToPoint, roomZoneAt } from '@/weat/rooms'
 import { planOf, ROOMS } from '@/weat/rooms/all'
 import { Sandbox } from '@/weat/sandbox'
 import { MUZZLE_H } from '@/weat/shot'
@@ -65,7 +65,7 @@ describe('who works in a room', () => {
       for (const a of plan.staff?.posts ?? []) {
         expect(isFreeIn(plan, Math.floor(a.x), Math.floor(a.z)), `${a.x},${a.z}`).toBe(true)
         const o = originOf(2)
-        expect(zoneAt(plan, 2, { x: o.x + a.x, z: o.z + a.z })).toBe(plan.staff!.zone)
+        expect(roomZoneAt(plan, 2, { x: o.x + a.x, z: o.z + a.z })).toBe(plan.staff!.zone)
         for (const b of plan.staff!.posts) expect(wayToPoint(plan, 2, { x: o.x + a.x, z: o.z + a.z }, { x: o.x + b.x, z: o.z + b.z }), `${a.x},${a.z} to ${b.x},${b.z}`).not.toBeNull()
       }
     }

@@ -12,6 +12,7 @@ import { isOpen, wayOfShot } from './shot'
 import type { Sight } from './sight'
 import { floorAt, PLAYER_H } from './walk'
 import { nextKind, zombieOf, ZOMBIE_KINDS, type ZombieKind } from './zombies'
+import { isSteady, zoneAt, type ZoneId, zoneOf } from './zones'
 
 type Point = { x: number; y: number; z: number }
 /** Someone they may go for. `livedS`: how long they have lived; `isSpared`: just come, and let be. */
@@ -19,6 +20,9 @@ export type Prey = Point & { id: string; isMoving: boolean; isRunning: boolean; 
 export type Zombie = Point & {
   id: number
   kind: ZombieKind
+  level: number
+  /** The zone it came up in, or whose building it is in; null: none it counts for. */
+  zone: ZoneId | null
   facing: number
   health: number
   /** Whom it is after, since when it last knew of them, and when it next looks about. */
@@ -46,10 +50,14 @@ export type Zombie = Point & {
 }
 /** What a blow or a shot may strike: a zombie, or a player (`id`); and how tall it is. */
 type Body = { at: Point; h: number } & ({ zombie: Zombie } | { zombie: null; id: string })
+/** What it owes to where it comes from. */
+export type From = Pick<Zombie, 'level' | 'zone'>
 type Host = {
   grid: () => Grid
   roads: readonly [x: number, z: number][]
   rnd: () => number
+  /** The level of one that comes up in a zone, by lot. */
+  levelIn: (zone: ZoneId) => number
   prey: () => Prey[]
   /** The other players someone's weapon may strike; and one of them struck by it, and thrown so far (m). */
   foes: (by: string) => (Point & { id: string })[]
@@ -200,10 +208,10 @@ export class Horde {
 
   constructor(private host: Host) {}
 
-  infoOf = (z: Zombie): ZombieInfoNow => ({ id: z.id, kind: z.kind, x: round(z.x), y: round(z.y), z: round(z.z), facing: round(z.facing), health: Math.ceil(z.health) })
+  infoOf = (z: Zombie): ZombieInfoNow => ({ id: z.id, kind: z.kind, level: z.level, x: round(z.x), y: round(z.y), z: round(z.z), facing: round(z.facing), health: Math.ceil(z.health) })
 
-  add(kind: ZombieKind, x: number, y: number, z: number): Zombie {
-    const one: Zombie = { id: this.ids++, kind, x, y, z, facing: this.host.rnd() * 6, health: zombieOf(kind).health, prey: null, knownAt: 0, lookAt: this.time + this.host.rnd() * LOOK_EVERY_S, goal: null, restS: this.host.rnd() * 2, push: { x: 0, z: 0 }, stunS: 0, fade: PUSH_FADE, downS: 0, under: null, blow: null, readyAt: 0, screamAt: 0, stuckS: 0, isMoved: false }
+  add(kind: ZombieKind, x: number, y: number, z: number, { level, zone }: From = { level: 1, zone: null }): Zombie {
+    const one: Zombie = { id: this.ids++, kind, level, zone, x, y, z, facing: this.host.rnd() * 6, health: zombieOf(kind, level).health, prey: null, knownAt: 0, lookAt: this.time + this.host.rnd() * LOOK_EVERY_S, goal: null, restS: this.host.rnd() * 2, push: { x: 0, z: 0 }, stunS: 0, fade: PUSH_FADE, downS: 0, under: null, blow: null, readyAt: 0, screamAt: 0, stuckS: 0, isMoved: false }
     this.all.set(one.id, one)
     this.host.tell({ t: 'zombie', zombie: this.infoOf(one) })
     return one
@@ -235,7 +243,7 @@ export class Horde {
   }
 
   private bodiesFor(by: string): Body[] {
-    return [...[...this.all.values()].map((z) => ({ at: z, h: zombieOf(z.kind).h, zombie: z })), ...this.host.foes(by).map((p) => ({ at: p, h: PLAYER_H, zombie: null, id: p.id }))]
+    return [...[...this.all.values()].map((z) => ({ at: z, h: zombieOf(z.kind, z.level).h, zombie: z })), ...this.host.foes(by).map((p) => ({ at: p, h: PLAYER_H, zombie: null, id: p.id }))]
   }
   /** A weapon swung by someone at `p` toward `facing`: how many it struck, zombies and players alike. `k`: how hard. */
   swing(p: Point & { id: string }, facing: number, w: Weapon, k: number): number {
@@ -267,7 +275,7 @@ export class Horde {
       const z = body.zombie
       // (One before it burst, and took it along.)
       if (!this.all.has(z.id)) continue
-      const info = zombieOf(z.kind)
+      const info = zombieOf(z.kind, z.level)
       // (Its front to them: how much of the blow its guard takes.)
       const isFront = Math.sin(z.facing) * ux + Math.cos(z.facing) * uz < -0.3
       const isUnaware = !z.prey
@@ -296,7 +304,7 @@ export class Horde {
       const shot = wayOfShot(sight, p, way, up, g, bodies, this.host.car)
       for (const { target: body, far } of shot.struck) {
         const z = body.zombie
-        const guard = z && Math.sin(z.facing) * fx + Math.cos(z.facing) * fz < -0.3 ? (zombieOf(z.kind).guard ?? 1) : 1
+        const guard = z && Math.sin(z.facing) * fx + Math.cos(z.facing) * fz < -0.3 ? (zombieOf(z.kind, z.level).guard ?? 1) : 1
         const damage = g.damage * (0.85 + this.host.rnd() * 0.3) * (1 - Math.max(0, far / g.range - 0.5)) * guard
         const was = struck.get(body)
         struck.set(body, { damage: (was?.damage ?? 0) + damage, fx, fz })
@@ -313,7 +321,7 @@ export class Horde {
         continue
       }
       const z = body.zombie
-      const { mass } = zombieOf(z.kind)
+      const { mass } = zombieOf(z.kind, z.level)
       const push = (thrown * PUSH_FADE) / mass
       Object.assign(z.push, { x: fx * push, z: fz * push })
       z.stunS = Math.max(z.stunS, (0.12 + g.push * 0.2) / mass)
@@ -325,7 +333,7 @@ export class Horde {
   }
   /** One struck by no one's hand (a car, an explosion of someone's doing): so hard, and thrown so fast; knocked off its feet for `downS`, if that is any. */
   knock(z: Zombie, damage: number, push: { x: number; z: number }, downS = 0, by: string | null = null) {
-    const { mass } = zombieOf(z.kind)
+    const { mass } = zombieOf(z.kind, z.level)
     Object.assign(z.push, { x: push.x / mass, z: push.z / mass })
     z.stunS = Math.max(z.stunS, 0.9 / mass)
     if (z.blow?.what !== 'burst') z.blow = null
@@ -390,7 +398,7 @@ export class Horde {
     this.burst(z, by)
   }
   private burst(z: Zombie, by: string | null) {
-    const { burst } = zombieOf(z.kind)
+    const { burst } = zombieOf(z.kind, z.level)
     if (!burst) return
     this.host.tell({ t: 'burst', x: round(z.x), y: round(z.y), z: round(z.z), r: burst.r })
     this.host.burst(z.x, z.y, z.z, burst.r)
@@ -441,7 +449,10 @@ export class Horde {
         const [zx, zz] = [x + 0.5 + (rnd() - 0.5) * 3, z + 0.5 + (rnd() - 0.5) * 3]
         const y = this.host.grid().floorUnder(zx, zz, HEIGHT)
         if (!this.isRoom(zx, y, zz, 1.7)) continue
-        this.add(nextKind(p.livedS, night, rnd), zx, y, zz)
+        // (Whoever is where the levels stand still meets none of the next zone's.)
+        const here = zoneAt(p.x, p.z)
+        const zone = here && isSteady(here) ? here : zoneAt(zx, zz)
+        this.add(nextKind(p.livedS, night, rnd, zone ? zoneOf(zone).kinds : undefined), zx, y, zz, { level: zone ? this.host.levelIn(zone) : 1, zone })
       }
     }
   }
@@ -452,7 +463,7 @@ export class Horde {
   // ── One of them ──
 
   private turn(z: Zombie, all: Prey[], night: boolean, dt: number) {
-    const info = zombieOf(z.kind)
+    const info = zombieOf(z.kind, z.level)
     if (z.under !== null) return
     this.fall(z, dt)
     if (z.push.x || z.push.z) {
@@ -530,7 +541,7 @@ export class Horde {
     const [dx, dz] = [z.goal.x - z.x, z.goal.z - z.z]
     // (Far from all, it comes at its own pace: they are not met one by one a minute apart.)
     const isFar = all.every((p) => Math.hypot(p.x - z.x, p.z - z.z) > UNSEEN_R)
-    const { strollV } = zombieOf(z.kind)
+    const { strollV } = zombieOf(z.kind, z.level)
     if (Math.hypot(dx, dz) > 0.4 && this.go(z, dx, dz, isFar ? Math.max(strollV, UNSEEN_V) : strollV, dt)) return
     z.goal = null
     z.restS = isFar ? 0.3 : 1 + rnd() * 4
@@ -551,7 +562,7 @@ export class Horde {
   /** Moved by so much, up a step of `climb` at most, along what is in its way if need be. */
   private step(z: Zombie, dx: number, dz: number, climb: number) {
     const grid = this.host.grid()
-    const { h } = zombieOf(z.kind)
+    const { h } = zombieOf(z.kind, z.level)
     for (const [mx, mz] of [[dx, dz], [dx, 0], [0, dz]]) {
       if (!mx && !mz) continue
       const [x, k] = [z.x + mx, z.z + mz]
@@ -600,7 +611,7 @@ export class Horde {
   private blow(z: Zombie, all: Prey[]) {
     const { at, what, to } = z.blow!
     if (this.time < at) return
-    const info = zombieOf(z.kind)
+    const info = zombieOf(z.kind, z.level)
     const p = all.find((q) => q.id === to)
     z.blow = null
     z.readyAt = this.time + info.everyS * (0.85 + this.host.rnd() * 0.3)

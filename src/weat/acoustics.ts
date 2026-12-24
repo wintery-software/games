@@ -2,12 +2,12 @@
 // each is open. Shut, one takes most of a sound, and its highs above all; two of them leave a dull thud. Worked out
 // here, for the sounds to go through (sound.ts).
 
-import type { RoomPlan, ZoneId } from './rooms'
+import type { RoomPlan, RoomZoneId } from './rooms'
 
 /** How loud, of what it was; and dull above so much (Hz). */
 export type Heard = { gain: number; hz: number }
 /** What a sound in each zone is to who listens now. */
-export type Acoustics = ReadonlyMap<ZoneId, Heard>
+export type Acoustics = ReadonlyMap<RoomZoneId, Heard>
 
 /** Nothing between. */
 export const PLAIN: Heard = { gain: 1, hz: 9000 }
@@ -27,8 +27,8 @@ export function throughDoor(open: number): Heard {
 const then = (a: Heard, b: Heard): Heard => ({ gain: a.gain * b.gain, hz: (a.hz ** -2 + b.hz ** -2) ** -0.5 })
 
 /** How each zone of a room is heard from one of them, with its doors open so far (by their ids). */
-export function acousticsOf(plan: RoomPlan, from: ZoneId, open: ReadonlyMap<string, number>): Acoustics {
-  const heard = new Map<ZoneId, Heard>([[from, PLAIN]])
+export function acousticsOf(plan: RoomPlan, from: RoomZoneId, open: ReadonlyMap<string, number>): Acoustics {
+  const heard = new Map<RoomZoneId, Heard>([[from, PLAIN]])
   // (The best way there is to each: there are few of either.)
   for (const zone of heard.keys())
     for (const s of plan.swings ?? []) {

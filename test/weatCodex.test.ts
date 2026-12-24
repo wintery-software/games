@@ -3,9 +3,10 @@ import { beforeAll, describe, expect, test } from 'vitest'
 import { CODEX, CODEX_ENTRIES } from '@/weat/codex'
 import { EFFECT_KINDS } from '@/weat/effectKinds'
 import { type Kept, type Player, World } from '@/weat/game'
-import { addTo, GEAR_KINDS, newStack } from '@/weat/gear'
+import { addTo, GEAR_KINDS, isGraded, newStack } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
 import type { FromWorld } from '@/weat/net'
+import { QUALITIES } from '@/weat/quality'
 import { Sandbox } from '@/weat/sandbox'
 import { ZOMBIE_KINDS } from '@/weat/zombies'
 import { VILLAGE } from './weatVillage'
@@ -30,8 +31,8 @@ function met(w: World) {
   return told.flatMap((m) => (m.t === 'met' ? m.entries : []))
 }
 
-test('every kind there is has its place in the codex, once', () => {
-  const all = [...ZOMBIE_KINDS.map((k) => `zombie:${k}`), ...GEAR_KINDS.map((k) => `gear:${k}`), ...EFFECT_KINDS.map((k) => `effect:${k}`)]
+test('every kind there is has its place in the codex, once, and a thing that comes in qualities in each of them', () => {
+  const all = [...ZOMBIE_KINDS.map((k) => `zombie:${k}`), ...GEAR_KINDS.flatMap((k) => (isGraded(k) ? QUALITIES : [0]).map((q) => (q ? `gear:${k}:${q}` : `gear:${k}`))), ...EFFECT_KINDS.map((k) => `effect:${k}`)]
   expect([...CODEX_ENTRIES].sort()).toEqual(all.sort())
   for (const { name, kinds } of CODEX) expect([name, kinds.length]).not.toEqual([name, 0])
 })
@@ -53,6 +54,27 @@ describe('what a player has met', () => {
     z.health = 1
     w.hear('a', { t: 'swing', facing: 0 })
     expect(met(w)).toContain('zombie:runner')
+  })
+  test('a thing of a better quality is met in that quality alone, whatever affixes it has', () => {
+    const w = make()
+    const p = put(w)
+    addTo(p.pack, newStack('katana', NOON, 1, 3, [{ id: 'honedEdge', by: 0.15 }]))
+    addTo(p.pack, newStack('bread', NOON, 1, 1))
+    addTo(p.pack, newStack('water', NOON, 1, 4))
+    w.dev('a', { do: 'effect', effect: 'fed', s: 60 })
+    expect(met(w).sort()).toEqual(['effect:fed', 'gear:bread:1', 'gear:katana:3', 'gear:water'])
+    addTo(p.pack, newStack('bread', NOON))
+    w.dev('a', { do: 'effect', effect: 'fed', s: 60 })
+    expect(met(w)).toEqual(['gear:bread'])
+  })
+  test('what they had met before the qualities were told apart stays, and what they have now is met as good as it is', () => {
+    const w = make()
+    const p = put(w)
+    addTo(p.pack, newStack('katana', NOON, 1, 2))
+    p.store!.fridge[0] = newStack('milk', NOON, 1, 4)
+    const kept = { ...structuredClone(w.leave('a')!), codex: ['gear:knife', 'gear:katana', 'zombie:runner'] as Player['codex'] }
+    const again = make()
+    expect(put(again, kept).codex.sort()).toEqual(['gear:katana', 'gear:katana:2', 'gear:knife', 'gear:milk:4', 'zombie:runner'])
   })
   test('stays with them through a fall, and as they go and come back', () => {
     const w = make()

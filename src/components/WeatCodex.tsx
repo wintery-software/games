@@ -9,18 +9,22 @@ import { useUprightPhone } from '@/components/layout'
 import { PanesDialog } from '@/components/PanesDialog'
 import { Details, type FactRow } from '@/components/WeatDetails'
 import { factsOf as effectFactsOf } from '@/components/WeatEffects'
+import { QualityMark } from '@/components/WeatGearName'
 import { factsOf as gearFactsOf, Picture, type PictureOf } from '@/components/WeatPack'
-import { CODEX, CODEX_ENTRIES, type CodexEntry, type CodexSection, entriesOf } from '@/weat/codex'
+import { QUALITY_TEXT } from '@/components/weatQuality'
+import { CODEX, CODEX_ENTRIES, type CodexEntry, type CodexSection, entriesByKind, entriesOf } from '@/weat/codex'
 import { effectIcon } from '@/weat/effectIcons'
 import { effectOf } from '@/weat/effectKinds'
-import { gearOf } from '@/weat/gear'
+import { gearOf, type GearKind, isGraded } from '@/weat/gear'
 import type { Play } from '@/weat/play'
+import { QUALITIES, type Quality, qualityWord } from '@/weat/quality'
 import { NOTE } from '@/weat/style'
 import { UNKNOWN_ICON } from '@/weat/unknownIcon'
-import { type ZombieInfo, type ZombieKind, zombieOf } from '@/weat/zombies'
+import { ZOMBIE_LEVEL_MAX, type ZombieInfo, type ZombieKind, zombieOf } from '@/weat/zombies'
 
 // The codex (weat/codex.ts) on the screen: its sections at the left, every kind of the one chosen at the
-// right, a picture each, and what is told of the one picked; of one not met there is only a question mark.
+// right, a picture each, and what is told of the one picked; of one not met there is only a question mark. A thing that
+// comes in qualities has one place, marked with the best of them met, and all of them met are told of together.
 
 const zombiePictures = new WeakMap<Play, Map<ZombieKind, string>>()
 /** Each zombie's picture, taken once by the stage. */
@@ -31,24 +35,66 @@ function zombiePictureOf(play: Play, kind: ZombieKind) {
   return pictures.get(kind)
 }
 
-function zombieFactsOf({ health, damage, v, everyS, coins, gives, guard, spitR, burst, screamR }: ZombieInfo): FactRow[] {
+/** What is told of a kind: what grows with its level, from the first of them to the last. */
+function zombieFactsOf(kind: ZombieKind): FactRow[] {
+  const [first, last]: ZombieInfo[] = [zombieOf(kind), zombieOf(kind, ZOMBIE_LEVEL_MAX)]
+  const { damage, everyS, gives, guard, spitR, burst, screamR } = first
+  const range = (of: (info: ZombieInfo) => number) => `${of(first)}–${of(last)}`
   return [
-    ['血量', `${health}`],
-    ...(damage ? [['伤害', `${damage}`] as const, ['攻击速度', `${+(1 / everyS).toFixed(2)} 次/s`] as const] : []),
-    ['移动速度', `${v} m/s`],
+    ['等级', `1–${ZOMBIE_LEVEL_MAX}`],
+    ['血量', range((z) => z.health)],
+    ...(damage ? [['伤害', range((z) => z.damage)] as const, ['攻击速度', `${+(1 / everyS).toFixed(2)} 次/s`] as const] : []),
+    ['移动速度', `${range((z) => +z.v.toFixed(1))} m/s`],
     ...(guard ? [['正面伤害减免', `${Math.round((1 - guard) * 100)}%`] as const] : []),
     ...(spitR ? [['喷吐距离', `${spitR} m`] as const] : []),
-    ...(burst ? [['自爆伤害', `${burst.damage}`] as const, ['自爆范围', `${burst.r} m`] as const] : []),
+    ...(burst ? [['自爆伤害', range((z) => z.burst!.damage)] as const, ['自爆范围', `${burst.r} m`] as const] : []),
     ...(screamR ? [['尖叫范围', `${screamR} m`] as const] : []),
     ...(gives ? [['造成状态', gives.map((g) => effectOf(g.effect).name).join('、')] as const] : []),
-    ['金币', `${coins}`],
   ]
 }
 
+/** A thing in every quality of it met: a row for each with what is its own, one under another, then once what is the same in all there are. */
+function GradedFacts({ kind, met, isInTwo }: { kind: GearKind; met: readonly Quality[]; isInTwo: boolean }) {
+  const each = QUALITIES.map((q) => gearFactsOf({ kind, n: 1, q }))
+  const valueIn = (q: Quality, name: string) => each[q].find(([n]) => n === name)?.[1]
+  const isSame = ([name, value]: FactRow) => QUALITIES.every((q) => valueIn(q, name) === value)
+  const own = each[0].filter((f) => !isSame(f)).map(([name]) => name)
+  return (
+    <Details name={gearOf(kind).name} value={<Count n={met.length} of={QUALITIES.length} />} facts={each[0].filter(isSame)} isInTwo={isInTwo}>
+      <table className="w-fit text-left text-[13px] leading-5 whitespace-nowrap tabular-nums">
+        <thead>
+          <tr>
+            <td />
+            {own.map((name) => (
+              <th key={name} scope="col" className="text-muted-foreground pl-2 font-normal">
+                {name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {met.map((q) => (
+            <tr key={q}>
+              <th scope="row" className={cn('font-medium', QUALITY_TEXT[q])}>
+                {qualityWord(gearOf(kind).is, q)}
+              </th>
+              {own.map((name) => (
+                <td key={name} className="pl-2">
+                  {valueIn(q, name)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Details>
+  )
+}
+
 /** What is told of each kind of a section, and its picture. */
-function shownOf(section: CodexSection, play: Play, pictureOf: PictureOf): { name: string; facts: () => readonly FactRow[]; picture: () => ReactNode }[] {
-  if (section.of === 'zombie') return section.kinds.map((k) => ({ name: zombieOf(k).name, facts: () => zombieFactsOf(zombieOf(k)), picture: () => <Picture src={zombiePictureOf(play, k)} className="size-16" /> }))
-  if (section.of === 'gear') return section.kinds.map((k) => ({ name: gearOf(k).name, facts: () => gearFactsOf({ kind: k, n: 1 }), picture: () => <Picture src={pictureOf(k)} className="size-9" /> }))
+function shownOf(section: CodexSection, play: Play, pictureOf: PictureOf): { name: string; facts: () => readonly FactRow[]; picture: () => ReactNode; graded?: GearKind }[] {
+  if (section.of === 'zombie') return section.kinds.map((k) => ({ name: zombieOf(k).name, facts: () => zombieFactsOf(k), picture: () => <Picture src={zombiePictureOf(play, k)} className="size-16" /> }))
+  if (section.of === 'gear') return section.kinds.map((k) => ({ name: gearOf(k).name, facts: () => gearFactsOf({ kind: k, n: 1 }), picture: () => <Picture src={pictureOf(k)} className="relative size-9" />, ...(isGraded(k) && { graded: k }) }))
   return section.kinds.map((k) => ({
     name: effectOf(k).name,
     facts: () => effectFactsOf(k),
@@ -82,10 +128,12 @@ function cellBeside(grid: HTMLElement, from: HTMLElement, key: string) {
 /** The kinds of a section, a cell each, and what is told of the one picked: beside them, or on a phone held upright under them. */
 function Kinds({ section, met, play, pictureOf }: { section: CodexSection; met: ReadonlySet<CodexEntry>; play: Play; pictureOf: PictureOf }) {
   const isUnder = useUprightPhone()
-  const entries = entriesOf(section)
+  const entries = entriesByKind(section)
+  /** Of each kind, which of its qualities are met; of one that comes in none, its one. */
+  const metOf = entries.map((of) => QUALITIES.filter((q) => of[q] && met.has(of[q])))
   const kinds = shownOf(section, play, pictureOf)
-  const [picked, setPicked] = useState<CodexEntry | null>(null)
-  const at = picked ? entries.indexOf(picked) : entries.findIndex((e) => met.has(e))
+  const [picked, setPicked] = useState<number | null>(null)
+  const at = picked ?? metOf.findIndex((of) => of.length)
   const isLarge = section.of === 'zombie'
   const height = isLarge ? '!h-18' : 'h-12'
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -102,20 +150,21 @@ function Kinds({ section, met, play, pictureOf }: { section: CodexSection; met: 
       <div className="-m-1 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-1">
         <div onKeyDown={onKey} className={cn('grid gap-2', isLarge ? 'grid-cols-[repeat(auto-fill,minmax(4.25rem,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(3rem,1fr))]')}>
           {kinds.map(({ name, picture }, i) =>
-            met.has(entries[i]) ? (
+            metOf[i].length ? (
               <GlassButton
-                key={entries[i]}
+                key={entries[i][0]}
                 size="lg"
                 aria-label={name}
                 aria-pressed={i === at}
-                className={cn('w-full min-w-0 !px-0', height, i === at && CHOSEN)}
-                onFocus={() => setPicked(entries[i])}
-                onClick={() => setPicked(entries[i])}
+                className={cn('relative w-full min-w-0 !px-0', height, i === at && CHOSEN)}
+                onFocus={() => setPicked(i)}
+                onClick={() => setPicked(i)}
               >
+                <QualityMark q={metOf[i].at(-1)} isOn={i === at} />
                 {picture()}
               </GlassButton>
             ) : (
-              <GlassButton key={entries[i]} size="lg" disabled aria-label="未解锁" className={cn('w-full min-w-0 !px-0', height)}>
+              <GlassButton key={entries[i][0]} size="lg" disabled aria-label="未解锁" className={cn('w-full min-w-0 !px-0', height)}>
                 <Picture src={UNKNOWN_ICON} className={isLarge ? 'size-12' : 'size-8'} />
               </GlassButton>
             ),
@@ -123,8 +172,8 @@ function Kinds({ section, met, play, pictureOf }: { section: CodexSection; met: 
         </div>
       </div>
       {at >= 0 && (
-        <div aria-live="polite" className={cn('shrink-0 overflow-y-auto overscroll-contain border-current/10', isUnder ? 'h-58 border-t pt-2' : 'w-52 border-l pl-5 landscape-phone:w-48')}>
-          <Details name={kinds[at].name} facts={kinds[at].facts()} />
+        <div aria-live="polite" className={cn('shrink-0 overflow-y-auto overscroll-contain border-current/10', isUnder ? 'h-64 border-t pt-2' : 'w-58 border-l pl-5')}>
+          {kinds[at].graded ? <GradedFacts kind={kinds[at].graded} met={metOf[at]} isInTwo={isUnder} /> : <Details name={kinds[at].name} facts={kinds[at].facts()} isInTwo={isUnder} />}
         </div>
       )}
     </div>

@@ -8,7 +8,7 @@ import type { Here } from './game'
 import { countOf, gunAt, newStack, NO_SLOT, type Stack } from './gear'
 import type { Grid } from './grid'
 import type { News } from './net'
-import { entryOf, originOf, wayToPoint, zoneAt, type Post, type RoomPlan, type Side } from './rooms'
+import { entryOf, originOf, wayToPoint, roomZoneAt, type Post, type RoomPlan, type Side } from './rooms'
 import { isOpen, MUZZLE_H } from './shot'
 import type { Sight } from './sight'
 import { RUN_K, WALK_V, walk, type Walker } from './walk'
@@ -104,7 +104,7 @@ export class Staff {
   /** Those of a room who are up. */
   private upIn = (slot: number) => [...this.all.values()].filter((o) => o.p.inside!.slot === slot && !o.p.isDown)
   private span = ([a, b]: readonly [number, number]) => a + this.host.rnd() * (b - a)
-  private isGunFree = ({ plan, slot }: Crew, p: Here) => zoneAt(plan, slot, p) === plan.staff!.zone
+  private isGunFree = ({ plan, slot }: Crew, p: Here) => roomZoneAt(plan, slot, p) === plan.staff!.zone
   private placeOf = ({ plan, slot }: Crew, { x, z }: Post): Spot => ({ x: originOf(slot).x + x, z: originOf(slot).z + z })
 
   /** Whom a shot of theirs, or one at them, may strike: they, those who are fired at; those, them. */
