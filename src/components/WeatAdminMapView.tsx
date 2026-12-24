@@ -10,7 +10,8 @@ import type { CheckState, MapCheck, Ring } from '@/weat/mapChecks'
 
 export const LAYERS = ['land', '2020', '2024'] as const
 export type Layer = (typeof LAYERS)[number]
-const sourceOf = (layer: Layer, part: number) => (layer === 'land' ? PICTURES[part] : `/weat/air/${LAND_PARTS[part].join('_')}-${layer}.webp`)
+/** (The photographs lie in a folder beside the part's own files.) */
+const sourceOf = (layer: Layer, part: number) => (layer === 'land' ? PICTURES[part] : `${PICTURES[part].replace(/[^/]+$/, '')}air/${LAND_PARTS[part].join('_')}-${layer}.webp`)
 
 /** The pictures asked for, whoever shows them. */
 const pictures = new Map<string, HTMLImageElement>()

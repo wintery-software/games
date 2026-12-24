@@ -3,7 +3,7 @@
 
   uv venv && uv pip install numpy scipy pillow shapely pyproj requests laspy lazrs rasterio contourpy duckdb
   python scripts/weat-map.py fetch <folder>   what is there, into a folder (some 750 MB); what the folder has already is not asked for again
-  python scripts/weat-map.py make <folder>    the land out of it: public/weat/<id>.bin and src/weat/land.json
+  python scripts/weat-map.py make <folder>    the land out of it: public/weat/<id>.bin (or public/weat/city, see PART_FOLDER) and src/weat/land.json
   python scripts/weat-map.py block <folder>   the same, only what is drawn finely (weat_town.py, weat_block.py) made anew
   python scripts/weat-map.py checks <folder>    what there is to look through of it on Weat's admin page: src/weat/mapChecks.json (`make` does this too)
   python scripts/weat-map.py calibrate <folder> what the map has wrong there: scripts/weat-calibrated.json (weat_calibrate.py)
@@ -37,6 +37,8 @@ TURN_DEG = 31.88
 COS, SIN = math.cos(math.radians(TURN_DEG)), math.sin(math.radians(TURN_DEG))
 HEIGHT, CHUNK = 64, 16
 # Where a part's own first cell lies from the first part's middle.
+# In public/weat: the first six parts are kept with the code; the city's others are too large for that, and lie in a folder of their own (.gitignore).
+PART_FOLDER = '' if tuple(PART) in ((0, 0), (-1024, 0), (-1024, -1024), (-2048, -1024), (-3072, -1024), (4608, -256)) else 'city/'
 FROM = tuple(PART_SIZE / 2 - p + PAD for p in PART)
 ROOT = os.path.join(os.path.dirname(__file__), '..')
 MARGIN = 48
@@ -331,11 +333,12 @@ def checks(folder):
     told[','.join(map(str, PART))] = sorted(out, key=lambda q: (q['z'] // 60, q['x']))
     row = lambda v: json.dumps(v, separators=(',', ':'), ensure_ascii=False)
     with open(path, 'w') as f: f.write('{\n' + ',\n'.join(f' {row(p)}: [\n' + ',\n'.join('  ' + row(q) for q in l) + '\n ]' for p, l in sorted(told.items())) + '\n}\n')
-    os.makedirs(f'{ROOT}/public/weat/air', exist_ok=True)
+    air = f'{ROOT}/public/weat/{PART_FOLDER}air'
+    os.makedirs(air, exist_ok=True)
     for year, name in (('2020', 'air-then'), ('2024', 'air')):
         a = np.load(f'{folder}/{name}.npy', mmap_mode='r')
         q = slice(PAD * AIR, (PAD + PART_SIZE) * AIR)
-        Image.fromarray(np.ascontiguousarray(a[q, q, :3].transpose(1, 0, 2))).save(f'{ROOT}/public/weat/air/{PART[0]}_{PART[1]}-{year}.webp', quality=70, method=6)
+        Image.fromarray(np.ascontiguousarray(a[q, q, :3].transpose(1, 0, 2))).save(f'{air}/{PART[0]}_{PART[1]}-{year}.webp', quality=70, method=6)
     print('checks', PART, len(out), sum('isIn' in q for q in out), 'in the land')
 
 # ── Making ──
@@ -1327,9 +1330,9 @@ def write(cells, lines, meta, fine):
     text = json.dumps(meta, separators=(',', ':')).encode()
     data = struct.pack('<I', len(text)) + text + bytes(tops) + part_of(packed) + part_of(painted) + part_of(fine)
     small = gzip.compress(data, 9, mtime=0)
-    name = f'{hashlib.sha256(data).hexdigest()[:12]}.bin'
+    name = f'{PART_FOLDER}{hashlib.sha256(data).hexdigest()[:12]}.bin'
     folder = os.path.join(ROOT, 'public/weat')
-    os.makedirs(folder, exist_ok=True)
+    os.makedirs(os.path.join(folder, PART_FOLDER), exist_ok=True)
     # (The first is the land's own file; the others are its parts.)
     told = os.path.join(ROOT, 'src/weat/land.json')
     land = json.load(open(told))
@@ -1339,8 +1342,8 @@ def write(cells, lines, meta, fine):
     parts.sort(key=lambda p: (-p['x'], -p['z']))
     used = {land['file'], *(p['file'] for p in parts), *LANDS_BEFORE}
     open(os.path.join(folder, name), 'wb').write(small)
-    for old in os.listdir(folder):
-        if old.endswith('.bin') and old not in used: os.remove(os.path.join(folder, old))
+    for old in os.listdir(os.path.join(folder, PART_FOLDER)):
+        if old.endswith('.bin') and PART_FOLDER + old not in used: os.remove(os.path.join(folder, PART_FOLDER + old))
     row = lambda v: json.dumps(v, separators=(',', ':'))
     open(told, 'w').write('{\n  "file": ' + row(land['file']) + (f',\n  "whole": {row(land["whole"])}' if 'whole' in land else '') + ',\n  "parts": [\n' + ',\n'.join('    ' + row(p) for p in parts) + '\n  ]\n}\n')
     print(name, f'{len(data) / 1e6:.1f} MB, {len(small) / 1e6:.2f} MB zipped')
