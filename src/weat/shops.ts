@@ -104,6 +104,8 @@ export function stockNow(shop: Shop, kept: Stock | undefined, now: number): Stoc
   const goods = Object.fromEntries(goodsOf(shop).flatMap((k) => (broughtTo(shop, k, truck) ? [[k, { n: broughtTo(shop, k, truck), q: qualityOf(shop, k, truck) }]] : [])))
   return { truck, goods, cash: valueOf('shop/cash', shop.id) ?? 0 }
 }
+/** An admin may say it has so many of a thing at the most (worker/weatShops.ts). */
+export const STOCK_MOST = 999
 export const leftAt = ({ goods }: Stock, good: GearKind) => goods[good]?.n ?? 0
 
 // ── What a shop takes ──

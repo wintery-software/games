@@ -1,20 +1,25 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
-import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field'
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item'
+import { FieldError } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { DraftActions, useDraft, WithDraft } from '@/components/WeatAdminDraft'
+import { Good, useGearPictures } from '@/components/WeatAdminGoods'
+import { Figure, Figures, Money, Part } from '@/components/WeatAdminParts'
 import { NotLoaded } from '@/components/WeatAdminSection'
 import { type MarketAct, type MarketRow, monthText, nextValue, SERIES } from '@/weat/market'
 import { gearName } from '@/weat/say'
 
-// Which prices follow the real ones, among the prices of Weat's admin page (WeatAdminEconomy.tsx), and those that would
+// Which prices follow the real ones, on Weat's admin page (WeatAdmin.tsx), and those that would
 // change by too much at once, to be agreed to here (worker/weatMarket.ts). What is done here is done at once.
 
 const percentText = (share: number) => `${share < 0 ? '−' : '+'}${Math.abs(share * 100).toFixed(1)}%`
 
-/** `onTaken`: a price was changed. */
-export function WeatAdminMarket({ onTaken }: { onTaken: () => void }) {
+export const WeatAdminMarket = () => <WithDraft>{() => <Market />}</WithDraft>
+function Market() {
+  const { refresh } = useDraft()
+  const pictures = useGearPictures()
   const [kept, setKept] = useState<{ rows: MarketRow[]; readAt: number | null } | 'failed' | null>(null)
   const [isBusy, setIsBusy] = useState(false)
   const [trouble, setTrouble] = useState('')
@@ -29,59 +34,80 @@ export function WeatAdminMarket({ onTaken }: { onTaken: () => void }) {
     setTrouble(res?.ok ? '' : res?.status === 409 ? '内容已在其他页面修改' : '保存失败')
     await load()
     setIsBusy(false)
-    if (res?.ok && what.act === 'take') onTaken()
+    if (res?.ok) refresh()
   }
   if (!kept) return null
   if (kept === 'failed') return <NotLoaded onAgain={() => void load()} />
-  if (!kept.rows.length) return <p className="text-muted-foreground">尚未获取物价数据</p>
+  if (!kept.rows.length) return <Part name="实际物价"><p className="py-6 text-center text-muted-foreground">尚未获取物价数据</p></Part>
   const waiting = kept.rows.filter((r) => r.nextMonth !== null && r.value !== null && !r.isHeld)
+  const latest = kept.rows.map((r) => r.month).sort().at(-1)!
   return (
     <>
+      <DraftActions />
+      <Figures>
+        <Figure name="跟随中的商品">
+          {kept.rows.filter((r) => !r.isHeld).length} / {kept.rows.length}
+        </Figure>
+        <Figure name="待确认">{waiting.length}</Figure>
+        <Figure name="数据月份">{monthText(latest)}</Figure>
+        <Figure name="获取日期">{new Date(kept.readAt!).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })}</Figure>
+      </Figures>
       {trouble && <FieldError>{trouble}</FieldError>}
       {waiting.length > 0 && (
-        <FieldSet>
-          <FieldLegend variant="label">待确认</FieldLegend>
-          <ItemGroup className="gap-2">
+        <Part name="待确认">
+          <ul className="flex flex-col divide-y">
             {waiting.map((r) => (
-              <Item key={r.item} variant="outline" size="sm" role="listitem">
-                <ItemContent>
-                  <ItemTitle>{gearName(r.item)}</ItemTitle>
-                  <ItemDescription>
-                    <span className="text-foreground">
-                      {+r.value!.toFixed(2)} → {+nextValue({ ...r, value: r.value! }).toFixed(2)}
-                    </span>{' '}
-                    金币 <span className="text-foreground">{percentText(r.nextLevel! / r.level - 1)}</span>
-                  </ItemDescription>
-                </ItemContent>
-                <ItemActions>
-                  <Button type="button" variant="outline" disabled={isBusy} onClick={() => void act({ act: 'leave', item: r.item, month: r.nextMonth! })}>
+              <li key={r.item} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
+                <div className="min-w-0 flex-1">
+                  <Good kind={r.item} picture={pictures?.[r.item]} />
+                </div>
+                <span className="inline-flex items-center gap-2 tabular-nums">
+                  <Money n={r.value!} className="text-muted-foreground" /> → <Money n={nextValue({ ...r, value: r.value! })} className="font-medium" />
+                  {percentText(r.nextLevel! / r.level - 1)}
+                </span>
+                <span className="ml-auto flex gap-2">
+                  <Button variant="outline" size="sm" disabled={isBusy} onClick={() => void act({ act: 'leave', item: r.item, month: r.nextMonth! })}>
                     忽略
                   </Button>
-                  <Button type="button" disabled={isBusy} onClick={() => void act({ act: 'take', item: r.item, month: r.nextMonth! })}>
+                  <Button size="sm" disabled={isBusy} onClick={() => void act({ act: 'take', item: r.item, month: r.nextMonth! })}>
                     采用
                   </Button>
-                </ItemActions>
-              </Item>
+                </span>
+              </li>
             ))}
-          </ItemGroup>
-        </FieldSet>
+          </ul>
+        </Part>
       )}
-      <FieldSet>
-        <FieldLegend variant="label">跟随实际物价</FieldLegend>
-        <FieldGroup className="gap-4">
-          {kept.rows.map((r) => (
-            <Field key={r.item} orientation="horizontal">
-              <FieldContent>
-                <FieldLabel htmlFor={`weat-market-${r.item}`}>{gearName(r.item)}</FieldLabel>
-                <FieldDescription>
-                  {SERIES[r.series]} <span className="text-foreground">{r.level}</span> · {monthText(r.month)}
-                </FieldDescription>
-              </FieldContent>
-              <Switch id={`weat-market-${r.item}`} checked={!r.isHeld} disabled={isBusy || r.value === null} onCheckedChange={(isOn) => void act({ act: isOn ? 'follow' : 'hold', item: r.item })} />
-            </Field>
-          ))}
-        </FieldGroup>
-      </FieldSet>
+      <Part name="跟随实际物价">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="pl-0">商品</TableHead>
+              <TableHead className="max-md:hidden">物价指数</TableHead>
+              <TableHead className="text-right max-md:hidden">月份</TableHead>
+              <TableHead className="text-right">价格</TableHead>
+              <TableHead className="pr-0 text-right">跟随</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {kept.rows.map((r) => (
+              <TableRow key={r.item}>
+                <TableCell className="w-full pl-0 md:w-auto">
+                  <Good kind={r.item} picture={pictures?.[r.item]} note={<span className="text-xs text-muted-foreground md:hidden">{SERIES[r.series]}</span>} />
+                </TableCell>
+                <TableCell className="max-md:hidden">
+                  <span className="text-muted-foreground">{SERIES[r.series]}</span> <span className="tabular-nums">{r.level}</span>
+                </TableCell>
+                <TableCell className="text-right text-muted-foreground tabular-nums max-md:hidden">{monthText(r.month)}</TableCell>
+                <TableCell className="text-right">{r.value === null ? <span className="text-muted-foreground">未设定</span> : <Money n={r.value} />}</TableCell>
+                <TableCell className="pr-0 text-right">
+                  <Switch aria-label={`${gearName(r.item)}跟随实际物价`} checked={!r.isHeld} disabled={isBusy || r.value === null} onCheckedChange={(isOn) => void act({ act: isOn ? 'follow' : 'hold', item: r.item })} />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Part>
       {/* (The sentence in English is asked for by the terms of whom this is read from: https://www.bls.gov/developers/termsOfService.htm.) */}
       <p className="text-sm text-muted-foreground">
         数据来源：美国劳工统计局（BLS.gov）消费者价格指数，获取于 {new Date(kept.readAt!).toLocaleDateString('zh-CN', { dateStyle: 'long' })}。

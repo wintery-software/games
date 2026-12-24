@@ -1271,6 +1271,10 @@ def write(cells, lines, meta, fine):
 
 # ── What its places are called (src/weat/places.ts) ──
 
+# Businesses there are none of in the game (the user, 2026-12-24): their buildings have no name.
+GONE = {'AT&T', 'AT&T Building', 'Lexus of Stevens Creek', 'SI-BONE'}
+
+
 def places(*folders):
     """The streets' own lines, and round each named building, park and the like: x and z by turns, whole cells."""
     from pyproj import Transformer
@@ -1284,7 +1288,7 @@ def places(*folders):
     for e in elements(folders):
         t = e.get('tags') or {}
         name = t.get('name')
-        if not name: continue
+        if not name or name in GONE: continue
         if e['type'] == 'way' and t.get('highway') not in (None, 'proposed', 'construction'):
             streets.setdefault(name, []).append(LineString(cells(e['geometry'])))
         elif any(k in t for k in ('building', 'leisure', 'amenity', 'shop', 'office', 'landuse')) and 'boundary' not in t:

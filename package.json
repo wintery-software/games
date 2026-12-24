@@ -9,11 +9,13 @@
     "film": "node scripts/film.mjs",
     "deploy": "wrangler deploy",
     "test": "vitest run",
+    "translations": "node scripts/translations.mjs",
     "benchmark": "BENCHMARK=1 vitest run --silent=false",
     "films:upload": "node scripts/upload-films.mjs",
     "settings:serve": "node scripts/settings-server.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@astrojs/react": "7.1.9",
     "@base-ui/react": "^1.9.0",
     "@hugeicons/core-free-icons": "4.5.0",
@@ -36,6 +38,7 @@
     "quickjs-emscripten-core": "^0.32.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "recharts": "^3.8.0",
     "shadcn": "^4.24.1",
     "sonner": "^2.0.8",
     "tailwindcss": "4.3.5",
