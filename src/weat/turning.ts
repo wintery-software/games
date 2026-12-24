@@ -58,6 +58,10 @@ export class Turning {
   get isTaken() {
     return this.from !== null || !!this.glide
   }
+  /** The angle it is turning to of itself, or is at. */
+  get goal() {
+    return this.glide?.to ?? this.at
+  }
   /** At an angle at once, at rest. */
   put(rad: number) {
     this.at = this.to = rad

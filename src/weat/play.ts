@@ -436,11 +436,11 @@ export class Play {
   paused = false
   /** A step up is jumped for the player as they come to it (their setting). */
   isAutoJump = true
-  /** Whether the camera turns until the way they go is straight up (following.ts). */
+  /** Whether the camera turns until the way they go is straight up (following.ts), on foot and at the wheel. */
+  private follows = { walking: false, driving: false }
   private following = new Following()
-  set isFollowing(isOn: boolean) {
-    this.following.isOn = isOn
-  }
+  /** How far it was turned on foot, when they got into the car. */
+  private turnOnFoot = 0
   /** What is in hand: what a tap on the world uses. */
   hand: Item = { what: 'pickaxe' }
   land: Land | null = null
@@ -1328,7 +1328,7 @@ export class Play {
     if (!v) this.thrown = { x: this.going.x * FALLEN_KEEP, z: this.going.z * FALLEN_KEEP }
     this.body = this.laid(this.bodyAt(me, cause, v > FELLED_V ? this.thrown : null), me.model)
     this.fallen = new Falling()
-    this.before = { zoom: this.zoom, turn: this.stage.turning.at, round: 0 }
+    this.before = { zoom: this.zoom, turn: this.stage.turning.goal, round: 0 }
     this.later = []
     this.errand = this.press = this.fingers = this.drag = null
     this.turnBack()
@@ -2109,6 +2109,8 @@ export class Play {
     if (this.wheel?.id !== c.id) {
       const { x, y, z, facing, tilt } = c
       this.wheel = { id: c.id, x, y, z, facing, tilt, v: 0, steer: 0 }
+      this.turnOnFoot = this.stage.turning.goal
+      if (this.follows.driving) this.faceForward()
       this.isAttacking = this.isBraking = false
       this.errand = this.press = null
       this.stopFilling()
@@ -2121,6 +2123,8 @@ export class Play {
     if (!this.wheel) return
     this.wheel = null
     this.stage.setZoom(this.zoom)
+    // (What the car has turned by itself is turned back for one whose camera on foot stays as it is.)
+    if (this.follows.driving && !this.follows.walking) this.stage.turning.face(this.turnOnFoot)
     this.hears.shown({ drives: null })
   }
   private tellWheel() {
@@ -2617,6 +2621,21 @@ export class Play {
     if (this.fallen) return
     this.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom))
     this.stage.setZoom(this.zoom * (this.wheel ? DRIVE_ZOOM : 1))
+  }
+  /** They are at the wheel of a car. */
+  get isDriving() {
+    return !!this.wheel
+  }
+  /** Whether the camera keeps the way they go straight up, on foot and at the wheel. */
+  setForward(follows: { walking: boolean; driving: boolean }) {
+    const was = this.follows
+    this.follows = follows
+    const mode = this.wheel ? 'driving' : 'walking'
+    if (follows[mode] && !was[mode]) this.faceForward()
+  }
+  /** Turns the camera at once until the way they face is straight up, unless they are on their way on foot: then it comes after them. */
+  private faceForward() {
+    if (this.me && !this.room && !this.fallen && !this.lift && (this.wheel || !this.wasMoving)) this.stage.turning.face((this.wheel ?? this.me).facing - Math.PI - FIRST_WAY)
   }
   /** Turns the camera until the earth's north is straight up. */
   faceNorth() {
@@ -3274,6 +3293,7 @@ export class Play {
     }
 
     this.turnCars(dt)
+    this.following.isOn = this.wheel ? this.follows.driving : this.follows.walking
 
     const { fallen } = this
     const isFallen = !!fallen

@@ -65,7 +65,9 @@ function Playing() {
   const [settings, change] = useSettings()
   return (
     <>
-      <SettingsChoice name={t('weat.settings.camera')} options={named(CAMERAS)} value={settings.camera} onChange={(camera) => change({ camera })} />
+      {(['walkingCamera', 'drivingCamera'] as const).map((key) => (
+        <SettingsChoice key={key} name={t(`weat.settings.${key}`)} options={named(CAMERAS)} value={settings[key]} onChange={(camera) => change({ [key]: camera })} />
+      ))}
       <SettingsSwitch name={t('weat.settings.autoClimb')} isOn={settings.autoJump} onChange={(autoJump) => change({ autoJump })} />
       <SettingsChoice name={t('weat.settings.use')} options={named(USE_BY)} value={settings.useBy} onChange={(useBy) => change({ useBy })} />
     </>
