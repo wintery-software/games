@@ -62,7 +62,8 @@ function IconPicture({ icon: { w, h, inks }, px }: { icon: WeatIcon; px: number 
     return [...all]
   }, [inks, w])
   return (
-    <svg aria-hidden viewBox={`0 0 ${w} ${h}`} width={w * px} height={h * px} shapeRendering="crispEdges" className="shrink-0">
+    // (Its size as a style: a button gives the pictures in it one of its own.)
+    <svg aria-hidden viewBox={`0 0 ${w} ${h}`} shapeRendering="crispEdges" className="shrink-0" style={{ width: w * px, height: h * px }}>
       {paths.map(([ink, d]) => (
         <path key={ink} style={{ fill: ink }} d={d} />
       ))}
@@ -152,7 +153,7 @@ function Library() {
                 <li key={a.asset}>
                   <Button variant="outline" className="h-full w-full flex-col justify-between gap-2 p-2 font-normal whitespace-normal" onClick={() => ask(a)}>
                     <Ground className="h-20 w-full">{a.icon ? <TwoSizes icon={a.icon} most={56} /> : a.image && <img src={a.image} alt="" draggable={false} className="size-14" />}</Ground>
-                    <span className="max-w-full text-center text-sm wrap-anywhere">{a.name}</span>
+                    <span className={cn('max-w-full text-center text-sm wrap-anywhere', a.asset.startsWith('icon/interface/') && 'font-mono text-xs')}>{a.name}</span>
                   </Button>
                 </li>
               ))}
