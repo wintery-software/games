@@ -13,7 +13,7 @@ export const isLandscapePhone = () => typeof matchMedia !== 'undefined' && match
 export const NARROW = '(max-width: 639.98px)'
 
 /** Whether a media query holds, following it as the screen changes. */
-function useMedia(query: string) {
+export function useMedia(query: string) {
   const [on, setOn] = useState(() => typeof matchMedia !== 'undefined' && matchMedia(query).matches)
   useEffect(() => {
     const q = matchMedia(query)
