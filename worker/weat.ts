@@ -6,22 +6,26 @@
 // site it moves to a Worker of its own, reached by a service binding, for Cloudflare's CPU limit to stop what the
 // engine cannot (the tests on Cloudflare of 2026-12-22 were made so); here only `Runner` would change.
 
+import { Buffer } from 'node:buffer'
+
 import base from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { DurableObject } from 'cloudflare:workers'
 import { newVariant } from 'quickjs-emscripten-core'
 
 import wasm from '../node_modules/@jitl/quickjs-ng-wasmfile-release-sync/dist/emscripten-module.wasm'
 import { isUserId } from '../src/shared/codes'
+import type { Contribution } from '../src/weat/alliance'
 import { placesOf, World, type Kept, type Player } from '../src/weat/game'
 import { LAND_URL, landFrom, squaresOfLand, type Land } from '../src/weat/land'
 import { RUIN } from '../src/weat/ruin'
 import { levelOf } from '../src/weat/attributes'
 import { giverAt } from '../src/weat/errands'
-import { isLand } from '../src/weat/grid'
+import { FIRST_AREA, isLand, LAND_PARTS, PART_SIZE } from '../src/weat/grid'
 import type { GearKind } from '../src/weat/gear'
 import { type Change, changeHeld, type Result } from '../src/weat/changes'
 import type { PutOut, ToWorld } from '../src/weat/net'
 import { renewKept } from '../src/weat/oldKept'
+import { type Range, TICK_MS, type WorldPerformance } from '../src/weat/performance'
 import type { Shop } from '../src/weat/shops'
 import { Sandbox } from '../src/weat/sandbox'
 import { CODE_MAX } from '../src/weat/script'
@@ -29,16 +33,16 @@ import type { HistoryKind, OnePlayer, PlayerNow, Sanctions } from '../src/weat/u
 import { PLACE, WEATHER_URL, weatherFrom, type Weather } from '../src/weat/weather'
 import { logged } from './adminLog'
 import { SYSTEM_ID } from './system'
-import { send } from './table'
+import { contribute, logStage, modelKept } from './weatAlliance'
 import { economyKept } from './weatEconomy'
 import { gunEditsKept } from './weatGuns'
 import { deviceOf, History } from './weatHistory'
 import { changeTold, type LuckAsk, type LuckNow } from './weatLuck'
+import { Meter } from './weatMeter'
 import { askedBy, Pages } from './weatPages'
 import { sanctionsOf } from './weatSanctions'
 import { shopNamesKept } from './weatShops'
 
-const TICK_MS = 100
 const SAVE_EVERY_MS = 5000
 /** How often it is written down that those who are there still are. */
 const SEEN_EVERY_MS = 60_000
@@ -52,7 +56,7 @@ const WEATHER_WAIT_MS = 8000
 const PUT_MAX = 128
 const REPLACED: PutOut = { code: 'replaced' }
 
-type Env = { ASSETS: Fetcher; DB: D1Database; /** Set on a dev machine alone (auth.ts). */ DEV_ORIGINS?: string }
+type Env = { ASSETS: Fetcher; DB: D1Database; /** Set on a dev machine alone (auth.ts). */ DEV_ORIGINS?: string; /** Of that machine's server, for the memory it uses (weatMeter.ts). */ DEV_INSPECTOR?: string }
 
 const MONTH_MS = 30 * 86_400_000
 
@@ -71,9 +75,11 @@ export class WeatArea extends DurableObject<Env> {
   private pages = new Pages<WebSocket>()
   private history!: History
   private seenAt = 0
+  private meter: Meter
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
+    this.meter = new Meter({ sql: ctx.storage.sql, counts: () => this.world.counts(), local: env.DEV_ORIGINS ? { db: env.DB, inspector: env.DEV_INSPECTOR } : null })
     void ctx.blockConcurrencyWhile(async () => {
       const sandbox = await Sandbox.make(newVariant(base, { wasmModule: wasm }))
       const kept = Object.fromEntries(await ctx.storage.list({ start: 'chunk:', end: 'player:' })) as Kept
@@ -91,6 +97,7 @@ export class WeatArea extends DurableObject<Env> {
       this.luckVersion = (kept.luckVersion as number | undefined) ?? 0
       this.luckTold = kept.luckTold as number | undefined
       await Promise.all([this.gunsEdited(), this.economyChanged()])
+      await this.contributed([...this.world.given.values()])
       const known = await ctx.storage.get<{ place?: string; weather: Weather; at: number }>('weather')
       // (Of another place: asked for anew.)
       if (known?.place === PLACE.name) (this.world.weather = known.weather), (this.weatherAt = known.at + WEATHER_EVERY_MS)
@@ -104,19 +111,37 @@ export class WeatArea extends DurableObject<Env> {
     try {
       this.world.setGuns(await gunEditsKept(this.env.DB))
     } catch (e) {
-      console.warn('guns:', e)
+      this.failed('guns', e)
     }
   }
 
-  /** What all costs, and what the shops are called, is as it now is in the database (weatEconomy.ts, weatShops.ts); as it was, should that not be known. */
+  /** What all costs, and what the shops and the alliance's model are called, is as it now is in the database (weatEconomy.ts, weatShops.ts, weatAlliance.ts); as it was, should that not be known. */
   async economyChanged() {
     try {
-      const [economy, names] = await Promise.all([economyKept(this.env.DB), shopNamesKept(this.env.DB)])
+      const [economy, names, model] = await Promise.all([economyKept(this.env.DB), shopNamesKept(this.env.DB), modelKept(this.env.DB)])
       this.world.setEconomy(economy)
       this.world.setShopNames(names)
+      this.world.setGoals({ model })
     } catch (e) {
-      console.warn('economy:', e)
+      this.failed('economy', e)
     }
+  }
+
+  /** One after another, for the last to be told to be how it is. */
+  private contributing: Promise<void> = Promise.resolve()
+  /** What players have added to the alliance's goals, as it is kept here, is written in the database (weatAlliance.ts); by that, how far the goals have come. Should it not be, it stays kept, and is written the next time. */
+  private contributed(given: readonly Contribution[] = []) {
+    return (this.contributing = this.contributing.then(async () => {
+      try {
+        const area = this.ctx.id.name ?? FIRST_AREA
+        const points = await contribute(this.env.DB, area, given)
+        this.world.written(given)
+        this.world.setGoals({ points })
+        for (const done of this.world.completed.splice(0)) await logStage(this.env.DB, area, done)
+      } catch (e) {
+        console.warn('alliance:', e)
+      }
+    }))
   }
 
   /**
@@ -205,7 +230,7 @@ export class WeatArea extends DurableObject<Env> {
     const name = decodeURIComponent(request.headers.get('X-User-Name') ?? '')
     if (!isUserId(id)) return new Response('Bad request', { status: 400 })
     // (Before anything of theirs is looked at: nobody comes or goes between that and their coming in.)
-    const [{ ban }] = await Promise.all([this.sanctions(id), this.gunsEdited(), this.economyChanged()])
+    const [{ ban }] = await Promise.all([this.sanctions(id), this.gunsEdited(), this.economyChanged(), this.contributed()])
     const lastPage = await this.ctx.storage.get<string>(`seat:${id}`)
     const was = this.world.players.has(id) ? null : await this.ctx.storage.get<Player>(`player:${id}`)
     if (was) await this.land.parts?.round([was])
@@ -226,14 +251,14 @@ export class WeatArea extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server, [id])
     const player = this.world.join(id, name, kept, true)
     this.history.came(id, deviceOf(request.headers.get('User-Agent') ?? ''), Date.now())
-    send(server, this.world.hello(player))
+    this.send(server, this.world.hello(player))
     this.begin()
     return new Response(null, { status: 101, webSocket: client })
   }
 
   /** A page that does not have the player, or no longer: it is told why, and not heard any more. */
   private refuse(ws: WebSocket, why: PutOut) {
-    send(ws, { t: 'error', ...why })
+    this.send(ws, { t: 'error', ...why })
     try {
       ws.close(4000, why.code)
     } catch {
@@ -280,7 +305,7 @@ export class WeatArea extends DurableObject<Env> {
       const detail = changeTold(was, luck, this.world.luckPolicy, this.world.luckByRules(), this.ctx.id.name)
       await logged(this.env.DB, { by: SYSTEM_ID, task: 'luckChange', detail, at: Date.now() }, () => this.ctx.storage.put('luckTold', luck))
     } catch (e) {
-      console.warn('luck:', e)
+      this.failed('luck', e)
     }
   }
 
@@ -289,6 +314,7 @@ export class WeatArea extends DurableObject<Env> {
     if (!this.pages.isOn(id, ws)) return
     const n = (this.heard.get(ws) ?? 0) + 1
     this.heard.set(ws, n)
+    this.meter.heard(typeof data === 'string' ? Buffer.byteLength(data) : data.byteLength)
     if (n > HEARD_A_S_MAX || typeof data !== 'string' || data.length > CODE_MAX * 4) return
     let m: ToWorld
     try {
@@ -296,13 +322,18 @@ export class WeatArea extends DurableObject<Env> {
     } catch {
       return
     }
-    if (m?.t === 'ping') return Number.isFinite(m.at) ? send(ws, { t: 'pong', at: m.at }) : undefined
+    if (m?.t === 'ping') return Number.isFinite(m.at) ? this.send(ws, { t: 'pong', at: m.at }) : undefined
     const to = this.world.leadsTo(m)
-    if (to && isLand(to.x, to.z)) await this.land.parts?.round([to]).catch((e) => console.warn('land:', e))
+    if (to && isLand(to.x, to.z)) await this.land.parts?.round([to]).catch((e) => this.failed('land', e))
     // (Taken over while the land was fetched.)
     if (!this.pages.isOn(id, ws)) return
-    if (m?.t !== 'dev') this.world.hear(id, m)
-    else if (this.env.DEV_ORIGINS) this.world.dev(id, m)
+    try {
+      if (m?.t !== 'dev') this.world.hear(id, m)
+      else if (this.env.DEV_ORIGINS) this.world.dev(id, m)
+    } catch (e) {
+      this.meter.failed(`message ${m?.t}`, e)
+      throw e
+    }
   }
 
   async webSocketClose(ws: WebSocket) {
@@ -319,6 +350,7 @@ export class WeatArea extends DurableObject<Env> {
     if (this.world.players.size) return
     if (this.timer) clearInterval(this.timer)
     this.timer = null
+    this.meter.stop()
     this.world.drain()
     await this.save()
   }
@@ -330,9 +362,21 @@ export class WeatArea extends DurableObject<Env> {
   private begin() {
     if (this.timer) return
     this.at = this.savedAt = Date.now()
-    this.timer = setInterval(() => this.turn(), TICK_MS)
+    this.timer = setInterval(() => this.beat(), TICK_MS)
   }
 
+  /** A tick, measured. */
+  private beat() {
+    this.meter.begin()
+    try {
+      this.turn()
+    } catch (e) {
+      this.meter.failed('tick', e)
+      throw e
+    } finally {
+      this.meter.end()
+    }
+  }
   private turn() {
     const now = Date.now()
     if (Math.floor(now / 1000) !== Math.floor(this.at / 1000)) this.heard.clear()
@@ -342,28 +386,62 @@ export class WeatArea extends DurableObject<Env> {
     this.land.parts?.tend(this.world.whereabouts())
     this.world.tick(dt)
     void this.tellLuck()
+    this.meter.did('world')
     // (What has marked the land for good is kept at once.)
     if (this.world.isMarked) {
       this.savedAt = now
       void this.save()
+      this.meter.did('save')
     }
     const { all, each } = this.world.drain()
     const text = JSON.stringify(all)
+    const bytes = Buffer.byteLength(text)
     for (const ws of this.ctx.getWebSockets()) {
       const id = this.ctx.getTags(ws)[0]
       if (!this.pages.isOn(id, ws)) continue
       const own = each.filter((e) => e.to === id).map((e) => e.msg)
       try {
         ws.send(text)
+        this.meter.sent(bytes)
       } catch {
         // Closed already.
       }
-      for (const m of own) send(ws, m)
+      for (const m of own) this.send(ws, m)
     }
     if (now - this.seenAt > SEEN_EVERY_MS) (this.seenAt = now), this.history.seen(now)
+    this.meter.did('send')
     if (now - this.savedAt > SAVE_EVERY_MS) {
       this.savedAt = now
       void this.save()
+      this.meter.did('save')
+    }
+  }
+
+  /** Sends a socket a message, if it is still open. */
+  private send(ws: WebSocket, msg: object) {
+    const text = JSON.stringify(msg)
+    try {
+      ws.send(text)
+      this.meter.sent(Buffer.byteLength(text))
+    } catch {
+      // Closed already.
+    }
+  }
+  /** Something the world goes on without, for now. */
+  private failed(where: string, e: unknown) {
+    console.warn(`${where}:`, e)
+    this.meter.failed(where, e)
+  }
+
+  /** How the server does (weatPerformance.ts). */
+  async performance(range: Range): Promise<WorldPerformance> {
+    const { parts } = this.land
+    const at = [...this.world.players.values()].map((p) => p.inside?.out ?? p)
+    const isIn = (n: number, from: number) => n >= from && n < from + PART_SIZE
+    return {
+      ...(await this.meter.tell(range)),
+      // (A land without parts is all here.)
+      parts: LAND_PARTS.map(([x, z], i) => ({ x, z, isHere: parts?.isHere(i) ?? true, players: at.filter((p) => isIn(p.x, x) && isIn(p.z, z)).length })),
     }
   }
 
@@ -373,19 +451,21 @@ export class WeatArea extends DurableObject<Env> {
     try {
       const answer = await fetch(WEATHER_URL, { signal: AbortSignal.timeout(WEATHER_WAIT_MS) })
       const weather = answer.ok ? weatherFrom(await answer.json()) : null
-      if (!weather) return console.warn('weather: no answer to use', answer.status)
+      if (!weather) return this.failed('weather', `no answer to use: ${answer.status}`)
       this.weatherAt = now + WEATHER_EVERY_MS
       this.world.setWeather(weather)
       await this.ctx.storage.put('weather', { place: PLACE.name, weather, at: now })
     } catch (e) {
-      console.warn('weather:', e)
+      this.failed('weather', e)
     }
   }
 
   /** What has changed, and `more`, written; all of it in one go. */
   private async save(more?: Kept) {
+    const given = [...this.world.given.values()]
     const kept = Object.entries({ ...this.world.save(), ...more })
     const notes = this.world.takeNotes()
+    const began = performance.now()
     await this.ctx.storage.transaction(async (tx) => {
       this.history.write(notes)
       const gone = kept.filter(([, v]) => v === null).map(([k]) => k)
@@ -393,5 +473,7 @@ export class WeatArea extends DurableObject<Env> {
       const stays = kept.filter(([, v]) => v !== null)
       for (let i = 0; i < stays.length; i += PUT_MAX) await tx.put(Object.fromEntries(stays.slice(i, i + PUT_MAX)))
     })
+    this.meter.saved(performance.now() - began)
+    if (given.length) await this.contributed(given)
   }
 }

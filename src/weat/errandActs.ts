@@ -1,7 +1,8 @@
 // Errands (errands.ts) on the server: taken from who gives them and handed in there, or given up; and what is done about one meanwhile,
 // told by the world (game.ts): a robot killed, a way gone, a life lost.
 
-import { giverAt, doneOf, endOf, isDue, openOffers, roundOf, takenNow, spotOf, wayOf, type Errand } from './errands'
+import { leftToday } from './alliance'
+import { giverAt, giverOf, doneOf, endOf, isDue, openOffers, roundOf, takenNow, spotOf, wayOf, type Errand } from './errands'
 import type { Player } from './game'
 import { isSpoiled, takeOne, type GearKind, type Pack } from './gear'
 import type { Act } from './roomActs'
@@ -16,19 +17,23 @@ function takeOut(pack: Pack, kind: GearKind, n: number, now: number) {
   for (const i of at) for (; n && pack[i]?.kind === kind; n--) takeOne(pack, i)
 }
 
-/** `take`: one of those asked for there, by its id; `isDone`: theirs handed in. */
+/** `take`: one of those asked for there, by its id; `isDone`: theirs handed in. (To an engineer, what they may add that day at the most.) */
 export const errandAct: Act = (p, { take, isDone }, host) => {
-  const giver = host.place.id
+  const giver = giverOf(host.place.id, host.fixture)
+  const left = host.fixture.engineer ? leftToday(p.gave, host.now, host.dailyMost) : Infinity
   const { errand } = p
   if (errand) {
     if (isDone !== true || !isDue(errand, giver, p.pack, host.now)) return
+    if (!left) return host.no('weat.no.gaveAll')
     if (errand.is === 'gather') takeOut(p.pack, errand.kind, errand.n, host.now), host.packNew()
     p.errand = null
-    host.earn(errand.pay, { why: 'errand' })
+    if (host.fixture.engineer) host.contribute(host.fixture.engineer, Math.min(left, errand.points ?? 0))
+    else host.earn(errand.pay, { why: 'errand' })
     host.mark(null)
     return host.ownNew()
   }
   if (typeof take !== 'string') return
+  if (!left) return host.no('weat.no.gaveAll')
   const round = roundOf(host.now)
   const offer = openOffers(giver, p.id, p.errandsTaken, round).find((o) => o.id === take)
   // (Seen before the half hour was over, and asked for after.)

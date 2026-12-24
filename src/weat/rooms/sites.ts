@@ -55,7 +55,7 @@ const box = (kind: BoxKind, x: number, z: number, w: number, d: number, faces: S
 const flat = (kind: string, x: number, z: number, w: number, d: number): Fixture => ({ ...stand(kind, x, z, w, d), isFlat: true })
 /** Who is in charge of one of the alliance's works, before what they work with. */
 const engineer = (of: NonNullable<Fixture['engineer']>, x: number, z: number, faces: Side = 'south'): Fixture => {
-  const name = ({ power: 'weat.thing.engineerPower', comms: 'weat.thing.engineerComms', training: 'weat.thing.engineerTraining' } as const)[of]
+  const name = ({ power: 'weat.thing.engineerPower', comms: 'weat.thing.engineerComms', network: 'weat.thing.engineerNetwork', training: 'weat.thing.engineerTraining' } as const)[of]
   return { id: `engineer-${of}`, kind: `engineer-${of}`, x, z, w: 1, d: 1, faces, name, does: 'talk', giver: name, engineer: of }
 }
 const wall = (x: number, z: number, w: number, d: number) => ({ x, z, w, d })
@@ -82,7 +82,7 @@ export const SITE_ROOMS: Record<string, RoomPlan> = {
     ],
   },
   // The alliance's command tent: the map they plan by in the middle; along the back what feeds the camp, what it is heard
-  // by, and what the model is trained on, each with its engineer.
+  // by, and what the model is trained on, and in the east what links it to the network, each with its engineer.
   alliance: {
     look: 'alliance', w: 26, d: 12, h: 3, isSafe: true, isPrivate: false, light: 'bright',
     door: { side: 'south', at: 12, w: 2 },
@@ -91,6 +91,7 @@ export const SITE_ROOMS: Record<string, RoomPlan> = {
       stand('switchboard', 1, 0, 5, 1), engineer('power', 3, 2), stand('batteries', 0, 3, 1, 3, 'east'),
       stand('radios', 10, 0, 6, 1), engineer('comms', 13, 2),
       stand('racks', 19, 0, 6, 1), engineer('training', 22, 2), stand('trainingDesk', 25, 3, 1, 3, 'west'),
+      stand('uplink', 25, 7, 1, 3, 'west'), engineer('network', 23, 8, 'west'),
       stand('warTable', 10, 5, 6, 3), stand('fieldDesk', 1, 9, 3, 1, 'north'), stand('fieldDesk', 5, 9, 3, 1, 'north'), stand('mapBoard', 18, 9, 3, 1, 'north'),
       stand('ammoCrates', 22, 11, 3, 1, 'north'), stand('flagStand', 9, 11, 1, 1, 'north'), stand('flagStand', 16, 11, 1, 1, 'north'), stand('stove', 0, 11, 1, 1, 'east'),
     ],

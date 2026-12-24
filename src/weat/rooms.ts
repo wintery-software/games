@@ -5,6 +5,7 @@
 // Rooms lie in the same coordinates as the land, past its east edge, each in a place of its own (`slot`): so walking,
 // blows, robots and things on the ground go on in them as they do outside.
 
+import type { GoalId } from './alliance'
 import type { Key } from '../i18n/keys'
 import { CHUNK, CHUNK_CELLS, cornerOf, HEIGHT, inChunk, isAmongRooms, ROOMS_D, ROOMS_X } from './grid'
 import { cellOf } from './kinds'
@@ -37,11 +38,10 @@ const INWARD: Record<Side, [x: number, z: number]> = { north: [0, 1], east: [-1,
  * `faces`: the side of the room its front is toward. `isFlat`: walked over (a rug). `does`: what one near it may do with it: the
  * name of an act (roomActs.ts) and of its panel (components/WeatRoom.tsx); `name`: what the button and the panel call it, `place`: or the place whose door it is (say.ts `thingName`).
  * `giver`: whoever is there, by what they are called, may be talked to: they give out errands and work (errands.ts, work.ts).
- * `engineer`: they are the alliance's, and which of its works is theirs.
  * `isLow`: a shot, and a look, goes over it (sight.ts).
  * `parts`: what it is made of, where it is several pieces used as one (`wholeOf`); it stands where they do, not between them.
  */
-export type Fixture = { id: string; kind: string; x: number; z: number; w: number; d: number; faces: Side; name?: Key; place?: string; does?: string; giver?: Key; engineer?: 'power' | 'comms' | 'training'; isFlat?: boolean; isLow?: boolean; parts?: readonly Fixture[] }
+export type Fixture = { id: string; kind: string; x: number; z: number; w: number; d: number; faces: Side; name?: Key; place?: string; does?: string; giver?: Key; engineer?: GoalId; isFlat?: boolean; isLow?: boolean; parts?: readonly Fixture[] }
 
 /** `joins`: the zones to the north or west of it, and to the south or east; `signs`: what is over it, on its face to each. */
 export type Swing = Area & { id: string; joins: readonly [RoomZoneId, RoomZoneId]; signs?: readonly [string, string] }

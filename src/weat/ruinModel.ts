@@ -14,6 +14,8 @@ type Spill = { r: number; lay: (b: Builder, x: number, z: number, turn: number, 
 const TAU = Math.PI * 2
 /** How much light of its own a traffic light's burning lens gives (model.ts). */
 const SIGNAL_GLOW = 1.5
+/** And a street lamp's. */
+const LAMP_GLOW = 2.4
 const CONCRETE = ['#a19c90', '#8f8b81', '#b1aca0'] as const
 const SAND = ['#a8946c', '#99865f', '#b5a27a', '#8d7b58'] as const
 const OLIVE = '#4b5138'
@@ -63,6 +65,9 @@ function lampPost(b: Builder) {
   b.beam([0, 6.6, 0], [0, 7, 1.7], 0.09, STEEL)
   b.box(0.26, 0.12, 0.62, '#3c4043', 0, 6.95, 1.9, 0, 0)
 }
+/** What of it burns once there is power again, under its head, and where its light comes from. */
+export const LAMP_AT = [0, 6.7, 1.9] as const
+export const lampLit = (b: Builder) => b.part('box', '#ffd9a0', 0, 6.93, 1.92, 0.22, 0.06, 0.5, 0, 0, 0, LAMP_GLOW, 0)
 /** The three dark eyes of a traffic light, facing +z. */
 /** The lights of a traffic light with an arm so long over +z, each its middle, all looking to +x: at the arm's end, half way along a long one, and on its pole. */
 const heads = (long: number) => [[0, 5.45, long - 0.35], ...(long > 7 ? [[0, 5.35, long * 0.55]] : []), [0.22, 3.1, 0]] as const
