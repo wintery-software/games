@@ -9,7 +9,8 @@
 //
 // The shared world (worker/weat.ts) has areas instead of rooms, at /api/weat/<area>/ws; the lines told in it while one
 // waits are at /api/weat/tips (worker/weatTips.ts), their translations at
-// /api/weat/translation (worker/weatTranslator.ts), the guns' numbers at /api/weat/guns (worker/weatGuns.ts), what
+// /api/weat/translation (worker/weatTranslator.ts), the guns' numbers at /api/weat/guns (worker/weatGuns.ts), what of
+// its map is so at /api/weat/checks (worker/weatChecks.ts), what
 // all costs there at /api/weat/economy (worker/weatEconomy.ts), how that follows real prices at /api/weat/market
 // (worker/weatMarket.ts), its shops at /api/weat/shops (worker/weatShops.ts), and the luck there is in its world at /api/weat/luck (worker/weatLuck.ts).
 //
@@ -32,6 +33,7 @@ import { handleReports } from './reports'
 import { handleShop } from './shop'
 import { handleWorkshop } from './workshop'
 import { WeatArea } from './weat'
+import { handleWeatChecks } from './weatChecks'
 import { handleWeatEconomy } from './weatEconomy'
 import { handleWeatGuns } from './weatGuns'
 import { handleWeatLuck, type LuckArea } from './weatLuck'
@@ -129,8 +131,8 @@ export default {
       await env.DB.prepare('UPDATE users SET claims = 0 WHERE id = ?').bind(user.id).run()
       return Response.json({ user: { ...user, claims: 0 } })
     }
-    // What is edited of Weat: the survival guide's lines (weatTips.ts) and their translations (weatTranslator.ts), and the guns' numbers (weatGuns.ts).
-    const edited = (await handleWeatTips(request, env, user)) ?? (await handleWeatTranslation(request, env, user)) ?? (await handleWeatGuns(request, env, user))
+    // What is edited of Weat: the survival guide's lines (weatTips.ts) and their translations (weatTranslator.ts), the guns' numbers (weatGuns.ts), and what of its map is so (weatChecks.ts).
+    const edited = (await handleWeatTips(request, env, user)) ?? (await handleWeatTranslation(request, env, user)) ?? (await handleWeatGuns(request, env, user)) ?? (await handleWeatChecks(request, env, user))
     if (edited) return edited
     // What all costs there, as its admins and shops' owners change it (weatEconomy.ts), and as it follows real prices (weatMarket.ts).
     const economy = (await handleWeatEconomy(request, env, user)) ?? (await handleWeatMarket(request, env, user))

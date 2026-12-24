@@ -13,6 +13,7 @@ export const TASKS = {
   shop: '管理商家',
   market: '跟随物价',
   gift: '赠送物品',
+  checks: '判定地图建筑',
 } as const
 export type Task = keyof typeof TASKS
 

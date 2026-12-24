@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { ArrowLeft, Banknote, ChartNoAxesCombined, Clover, Crosshair, History, LayoutDashboard, MessageSquareQuote, Package, ShieldCheck, Store } from 'lucide-react'
+import { ArrowLeft, Banknote, ChartNoAxesCombined, Clover, Crosshair, History, LayoutDashboard, MapPinned, MessageSquareQuote, Package, ShieldCheck, Store } from 'lucide-react'
 
 import { askToSignIn, useAccount } from '@/components/account'
 import { type AdminGroup, type AdminPage, AdminShell, type AdminWay } from '@/components/AdminShell'
@@ -11,6 +11,7 @@ import { WeatAdminGoods } from '@/components/WeatAdminGoods'
 import { WeatAdminGuns } from '@/components/WeatAdminGuns'
 import { WeatAdminLog } from '@/components/WeatAdminLog'
 import { WeatAdminLuck } from '@/components/WeatAdminLuck'
+import { WeatAdminMap } from '@/components/WeatAdminMap'
 import { WeatAdminMarket } from '@/components/WeatAdminMarket'
 import { WeatAdminOverview } from '@/components/WeatAdminOverview'
 import { WeatAdminRates } from '@/components/WeatAdminRates'
@@ -25,7 +26,8 @@ import type { EditedTips } from '@/weat/tips'
 // Weat's own admin page (/weat/admin/), on a test server only, for its admins (worker/admin.ts): what the game tells and
 // holds is edited here, while the dev panel in the game (WeatDev.tsx) has only what is set in passing. A page of the shell
 // (AdminShell.tsx) for each thing: how the world is, the shops and what all costs (worker/weatShops.ts, weatEconomy.ts), the
-// guns' numbers and the survival guide's lines (worker/weatEdits.ts), the luck there is (worker/weatLuck.ts), and what was done.
+// guns' numbers and the survival guide's lines (worker/weatEdits.ts), the luck there is (worker/weatLuck.ts), the map's
+// buildings (worker/weatChecks.ts), and what was done.
 
 /** The game, as it was left for this page (its area too), if it was. */
 const toGame = () => {
@@ -52,6 +54,7 @@ const contentOf = (untranslated: number): readonly AdminPage[] => [
   { id: 'guns', name: '枪械', icon: Crosshair, isWide: true, View: Guns },
   { id: 'tips', name: '提示文案', icon: MessageSquareQuote, isWide: true, badge: untranslated > 0 && <span aria-label={`待翻译 ${untranslated} 条`}>{untranslated}</span>, View: Tips },
   { id: 'luck', name: '运气', icon: Clover, isWide: true, View: WeatAdminLuck },
+  { id: 'map', name: '地图建筑', icon: MapPinned, isWide: true, View: WeatAdminMap },
 ]
 const LOG: AdminPage = { id: 'log', name: '操作记录', icon: History, isWide: true, View: WeatAdminLog }
 const groupsOf = (untranslated: number): readonly AdminGroup[] => [
