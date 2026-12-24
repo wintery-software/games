@@ -130,6 +130,7 @@ test('it is told in words', () => {
   expect([attributeText('user', 'pack/water'), attributeText('user', 'try:coins'), valueText('user', 'ban/until', 'forever')]).toEqual(['背包：瓶装水', '金币（try）', '永久'])
   expect([objectText('luck', 'a/节日', null), valueText('luck', 'days', '[704]'), valueText('luck', 'set', null)]).toEqual(['节日', '7月4日', '按规则'])
   expect([valueText('gun', 'lack', 0.5), valueText('market', 'level', '2026M11 312.5')]).toEqual(['50%', '2026 年 11 月：312.5'])
+  expect([objectText('building', 'height/7', null), attributeText('building', 'value'), valueText('building', 'value', 12.5), valueText('building', 'value', 0)]).toEqual(['高度有误 7', '判定', '采纳，高度 12.5 m', '不采纳'])
   expect([attributeText('new', 'thing'), objectText('new', 'x', null), valueText('new', 'thing', 3)]).toEqual(['thing', 'x', '3'])
 })
 
@@ -145,6 +146,7 @@ const NOT_TOLD: Record<string, readonly string[]> = {
   weat_guns: ['id', 'version', 'edited_by', 'edited_at'],
   weat_functions: ['id', 'version', 'edited_by', 'edited_at'],
   weat_tips: ['id', 'version', 'edited_by', 'edited_at'],
+  weat_checks: ['id', 'version', 'edited_by', 'edited_at'],
   weat_alliance: ['id'],
   weat_economy: ['set_by', 'set_at'],
   weat_translations: ['at', 'tried_at'],

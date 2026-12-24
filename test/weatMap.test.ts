@@ -36,10 +36,12 @@ function meadow(more: [x: number, y: number, z: number, cell: number][] = [], is
   return { map, built, at: (x: number, z: number) => drawn.get([x, z].join())!, drawn }
 }
 
-test('all of the area is drawn, each square once', () => {
+test('the parts about one are drawn, each square once, and no farther', () => {
   const { map, drawn } = meadow()
-  expect(drawn.size).toBe(LAND_PARTS.length * PART_SIZE ** 2)
-  expect(map.version).toBe(LAND_PARTS.length * PART_SQUARES)
+  expect(map.version).toBe(drawn.size / CHUNK ** 2)
+  for (let x = 0; x < PART_SIZE; x += 9) for (let z = 0; z < PART_SIZE; z += 9) if (!drawn.has([x, z].join())) throw new Error(`${x},${z} is not drawn`)
+  const about = LAND_PARTS.filter(([x, z]) => x >= -PART_SIZE && x <= PART_SIZE && z >= -PART_SIZE && z <= PART_SIZE)
+  expect(map.version).toBeLessThanOrEqual(about.length * PART_SQUARES)
 })
 
 test('what is built is on it once it is told of, and what is high has an edge', () => {

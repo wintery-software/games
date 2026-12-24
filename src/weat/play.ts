@@ -61,7 +61,7 @@ import { Following } from './following'
 import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, inChunk, isAmongRooms, isInside, placeOf, isLand, LAND_PARTS, PART_SIZE, partAt as landPartAt, SQUARES, unpackChunk } from './grid'
 import type { Block, Item } from './hotbar'
 import { cellName, costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, isTree, treeOf, type Facing, type Shape } from './kinds'
-import { counted, LAND_URL, landFrom, PICTURES, type Land } from './land'
+import { counted, LAND_URL, landFrom, PICTURES, WHOLE_PICTURE, type Land } from './land'
 import { isLyingSeen, PICK_R } from './lying'
 import { solidsOf } from './solids'
 import { LandMap, NORTH_TURN } from './map'
@@ -473,6 +473,8 @@ const MAP_ASK_EVERY_MS = 250
 /** The sun moves on in the picture so often (ms). */
 const SUN_EVERY_MS = 5000
 const MAP_DRAW_MS = 2
+/** A part's picture is kept so long after a map last showed it (ms). */
+const PICTURE_KEPT_MS = 30_000
 /** How fast a step up is risen to, and the pose of a jump taken (1/s). */
 const RISE_K = 14
 const LEAP_K = 18
@@ -578,7 +580,9 @@ export class Play {
   private landing: Promise<Land>
   private grid = new Grid(() => null)
   /** The area from above, as it is known, each part of the land on a canvas a pixel to a cell; under it, once it has come, the part's picture as it was made. */
-  readonly mapSheets = LAND_PARTS.map(([x, z]) => ({ x, z, canvas: document.createElement('canvas'), picture: null as HTMLImageElement | null }))
+  readonly mapSheets = LAND_PARTS.map(([x, z]) => ({ x, z, canvas: document.createElement('canvas'), picture: null as HTMLImageElement | null, asked: null as HTMLImageElement | null, seenAt: 0 }))
+  /** All of the land in one picture, a quarter as fine: what the map shows from farther off. */
+  private mapWhole: HTMLImageElement | null = null
   readonly map: LandMap
   /** How far the land's zones are up (zones.ts). */
   rises: Rises = {}
@@ -858,12 +862,7 @@ export class Play {
       const { canvas } = this.mapSheets[part]
       if (!canvas.width) canvas.width = canvas.height = PART_SIZE
       canvas.getContext('2d')!.putImageData(new ImageData(pixels, CHUNK, CHUNK), x, z)
-    }, (part) => !!this.mapSheets[part].picture)
-    if (!host) this.mapSheets.forEach((sheet, i) => {
-      const picture = new Image()
-      picture.onload = () => ((sheet.picture = picture), this.map.version++)
-      picture.src = PICTURES[i]
-    })
+    }, (part) => !host && (this.mapSheets[part].asked === null || !!this.mapSheets[part].picture))
     this.stage.isCovered = true
     this.models = host ? null : this.stage.models()
     void this.stage.compile().catch(() => {}).then(() => (this.isCompiled = true))
@@ -886,6 +885,29 @@ export class Play {
     this.keysAt.addEventListener('keydown', this.onKey as EventListener)
     this.keysAt.addEventListener('keyup', this.onKey as EventListener)
     this.keysAt.addEventListener('blur', this.letGo)
+  }
+
+  private pictureFrom(url: string, came: (picture: HTMLImageElement) => void) {
+    const picture = new Image()
+    picture.onload = () => (came(picture), this.map.version++)
+    picture.src = url
+    return picture
+  }
+  /** The picture of all the land, once it has come: asked for as it is first wanted. */
+  get wholePicture() {
+    if (!this.host) this.mapWhole ??= this.pictureFrom(WHOLE_PICTURE, () => {})
+    return this.mapWhole?.complete && this.mapWhole.naturalWidth ? this.mapWhole : null
+  }
+  /** A part's own, the same; those no map has shown for long go again. */
+  partPicture(i: number) {
+    const now = performance.now()
+    const sheet = this.mapSheets[i]
+    sheet.seenAt = now
+    if (!this.host && !sheet.asked) {
+      sheet.asked = this.pictureFrom(PICTURES[i], (picture) => (sheet.picture = picture))
+      for (const other of this.mapSheets) if (other.picture && now - other.seenAt > PICTURE_KEPT_MS) other.picture = other.asked = null
+    }
+    return sheet.picture
   }
 
   /** Asks the server how far it is: `latencyMs`, once it has answered. One question at a time. */
@@ -1114,7 +1136,7 @@ export class Play {
     }, solidsOf(land))
     this.scars.clear()
     this.navigation.stop()
-    this.navigation.roads.forget()
+    this.navigation.forget()
     const scarOf = (c: number) => this.scars.get(c) ?? land.pitsOf?.(c) ?? null
     this.stage.setGrid(this.grid, land, scarOf)
     this.footing = new Footing(this.grid, land, scarOf)
@@ -1432,7 +1454,7 @@ export class Play {
   private setScar(c: number, scar?: string) {
     if (scar) this.scars.set(c, unpackScar(fromText(scar)))
     else this.scars.delete(c)
-    this.navigation.roads.forget()
+    this.navigation.forget()
     this.stage.touchSquare(c)
   }
 
@@ -1448,7 +1470,7 @@ export class Play {
         }
         const was = this.grid.get(x, y, z)
         this.grid.set(x, y, z, cell)
-        this.navigation.roads.forget()
+        this.navigation.forget()
         this.changed.set(c, null)
         this.stage.touch(x, z)
         this.map.touch(x, z)

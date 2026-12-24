@@ -4,7 +4,7 @@
 // Before a new version is put on a server it is tried on what that server has kept, too:
 //   WEAT_SAVED=<the folder of its areas' sqlite files, a copy> npx vitest run test/weatSaved.test.ts
 
-import { placesOf, World, type Kept, type Player } from '@/weat/game'
+import { placesOf, squaresKept, World, type Kept, type Player } from '@/weat/game'
 
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -25,7 +25,7 @@ const ask = async (url: string) => new Response(readFileSync(`public${url}`))
 async function runOn(kept: Kept, players: Player[]) {
   const land = await landFrom(await ask(LAND_URL), ask)
   const last = (kept.meta as { land?: string } | undefined)?.land
-  const was = last && last !== `${land.id}+${RUIN}` ? await squaresOfLand(last, ask).catch(() => undefined) : undefined
+  const was = last && last !== `${land.id}+${RUIN}` ? await squaresOfLand(last, squaresKept(kept), ask).catch(() => undefined) : undefined
   await land.parts?.round([...placesOf(kept, !!was), ...players])
   const world = new World(RUNNER, land, kept, undefined, undefined, was)
   for (const p of players) JSON.stringify(world.hello(world.join(p.id, p.name, structuredClone(p), true)))
