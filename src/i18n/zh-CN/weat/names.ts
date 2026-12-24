@@ -133,6 +133,10 @@ export default {
     sks: `${nameOf('Simonov')} SKS 步枪`,
     m1911: `${nameOf('Colt')} M1911 手枪`,
     parts: '零件',
+    cable: '电缆',
+    battery: '蓄电池',
+    circuitBoard: '电路板',
+    gpu: '显卡',
   },
   /** What stands before a thing's name for how good it is (quality.ts); a food has words of its own. */
   quality: { '0': '普通', '1': '稀有', '2': '罕见', '3': '传说', '4': '不朽' },

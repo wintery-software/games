@@ -11,7 +11,8 @@
 // waits are at /api/weat/tips (worker/weatTips.ts), their translations at
 // /api/weat/translation (worker/weatTranslator.ts), the guns' numbers at /api/weat/guns (worker/weatGuns.ts), what
 // all costs there at /api/weat/economy (worker/weatEconomy.ts), how that follows real prices at /api/weat/market
-// (worker/weatMarket.ts), its shops at /api/weat/shops (worker/weatShops.ts), and the luck there is in its world at /api/weat/luck (worker/weatLuck.ts).
+// (worker/weatMarket.ts), its shops at /api/weat/shops (worker/weatShops.ts), the goals its players
+// share at /api/weat/alliance (worker/weatAlliance.ts), and the luck there is in its world at /api/weat/luck (worker/weatLuck.ts).
 //
 // The player is the one signed in (the cookie).
 //
@@ -32,6 +33,7 @@ import { handleReports } from './reports'
 import { handleShop } from './shop'
 import { handleWorkshop } from './workshop'
 import { WeatArea } from './weat'
+import { handleWeatAlliance } from './weatAlliance'
 import { handleWeatEconomy } from './weatEconomy'
 import { handleWeatGuns } from './weatGuns'
 import { handleWeatLuck, type LuckArea } from './weatLuck'
@@ -138,6 +140,9 @@ export default {
     // Its shops: what they are called, have and have traded (weatShops.ts).
     const shops = await handleWeatShops(request, env, user)
     if (shops) return shops
+    // How far its players have brought the alliance's goals (weatAlliance.ts).
+    const alliance = await handleWeatAlliance(request, env, user)
+    if (alliance) return alliance
     // The luck there is in its world (weatLuck.ts).
     const luck = await handleWeatLuck(request, env, user, (name) => env.WEAT_AREAS.getByName(name) as unknown as LuckArea)
     if (luck) return luck

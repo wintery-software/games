@@ -12,6 +12,8 @@ export const TASKS = {
   economy: '调整经营设置',
   shop: '管理商家',
   market: '跟随物价',
+  alliance: '调整联盟目标',
+  allianceStage: '联盟阶段完成',
   gift: '赠送物品',
 } as const
 export type Task = keyof typeof TASKS

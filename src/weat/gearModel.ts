@@ -125,6 +125,40 @@ const MODELS: Record<GearKind, (b: Builder) => void> = {
     b.tube(RUBBER, 0.2, 0.082, -0.12, 0.032, 0.012)
   },
 
+  // Wound up and tied, its two ends out.
+  cable: (b) => {
+    const N = 14
+    for (const [r, y, tone] of [[0.23, 0.035, RUBBER], [0.17, 0.05, '#33363a'], [0.21, 0.1, RUBBER]] as const)
+      for (let i = 0; i < N; i++) {
+        const [a, c] = [(i / N) * Math.PI * 2, ((i + 1) / N) * Math.PI * 2]
+        b.beam([Math.sin(a) * r, y, Math.cos(a) * r], [Math.sin(c) * r, y, Math.cos(c) * r], 0.062, tone)
+      }
+    for (const a of [0.5, 2.6, 4.7]) b.box(0.12, 0.15, 0.035, '#c98a2b', Math.sin(a) * 0.2, 0, Math.cos(a) * 0.2, a + Math.PI / 2, 0)
+    for (const s of [-1, 1]) b.beam([s * 0.06, 0.05, 0.23], [s * 0.12, 0.05, 0.36], 0.055, RUBBER), b.beam([s * 0.12, 0.05, 0.36], [s * 0.135, 0.05, 0.4], 0.035, '#c77a45')
+  },
+  // A small sealed one, its two poles on top.
+  battery: (b) => {
+    b.box(0.44, 0.27, 0.24, '#30353a', 0, 0, 0, 0, 0), b.box(0.46, 0.05, 0.26, '#4a5157', 0, 0.27, 0, 0, 0)
+    b.box(0.445, 0.11, 0.245, '#d8b13c', 0, 0.08, 0, 0, 0)
+    for (const [x, tone] of [[-0.14, RED], [0.14, '#1b1c1e']] as const) b.tube(tone, x, 0.33, 0, 0.045, 0.03), b.tube(STEEL, x, 0.355, 0, 0.025, 0.04)
+  },
+  circuitBoard: (b) => {
+    b.box(0.5, 0.022, 0.38, '#2f7a4d', 0, 0, 0, 0, 0)
+    b.box(0.14, 0.035, 0.14, '#1f2224', -0.07, 0.022, 0.02, 0, 0), b.box(0.1, 0.01, 0.1, STEEL, -0.07, 0.057, 0.02, 0, 0)
+    for (const [x, z] of [[0.1, -0.1], [0.1, -0.02], [0.1, 0.06]]) b.box(0.1, 0.028, 0.045, '#1f2224', x, 0.022, z, 0, 0)
+    for (const x of [-0.18, -0.1, -0.02]) b.tube('#3f6fa8', x, 0.05, -0.13, 0.024, 0.06)
+    b.box(0.34, 0.03, 0.03, '#d3ab46', 0, 0.012, 0.18, 0, 0), b.box(0.06, 0.07, 0.09, STEEL_DARK, 0.21, 0.02, 0.1, 0, 0)
+  },
+  // Flat on its back: two fans, its bracket at one end, its contacts along the edge.
+  gpu: (b) => {
+    b.box(0.6, 0.09, 0.27, '#2b2f34', 0, 0.02, 0, 0, 0), b.box(0.6, 0.02, 0.29, '#2f7a4d', 0, 0, 0, 0, 0)
+    for (const x of [-0.15, 0.15]) {
+      b.tube('#15171a', x, 0.112, 0, 0.115, 0.012), b.tube(STEEL_DARK, x, 0.122, 0, 0.035, 0.014)
+      for (let i = 0; i < 6; i++) b.box(0.03, 0.008, 0.085, '#4b5157', x + Math.sin((i * Math.PI) / 3) * 0.07, 0.118, Math.cos((i * Math.PI) / 3) * 0.07, (i * Math.PI) / 3 + 0.35, 0)
+    }
+    b.box(0.02, 0.16, 0.3, STEEL, -0.31, 0, 0, 0, 0), b.box(0.24, 0.015, 0.04, '#d3ab46', -0.04, 0.002, 0.16, 0, 0), b.box(0.6, 0.02, 0.02, '#8fd14f', 0, 0.07, 0.136, 0, 0)
+  },
+
   ...GROCERY_MODELS,
   ...DISH_MODELS,
   ...CLOTHES_MODELS,

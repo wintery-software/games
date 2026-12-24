@@ -16,7 +16,7 @@ import { CLOTHES, isClothing, WEAR_PLACES, type Clothing, type WearPlace, type W
 import { GearName, QualityMark } from '@/components/WeatGearName'
 import { QUALITY_TEXT } from '@/components/weatQuality'
 import { partsGive } from '@/weat/forge'
-import { type Gear, gearIn, type GearKind, HAND_SLOTS, isRemedy, isSpoiled, movesTogether, placeFor, type Stack, stackKg, swingCost, takesOf, type Weapon } from '@/weat/gear'
+import { type Gear, gearIn, type GearKind, HAND_SLOTS, isRemedy, isSpoiled, isSupply, movesTogether, placeFor, type Stack, stackKg, swingCost, takesOf, type Weapon } from '@/weat/gear'
 import { gainOf, toldOf, type Told } from '@/weat/gains'
 import type { StatId } from '@/weat/weaponAffixes'
 import { type Gun, mostOf } from '@/weat/guns'
@@ -683,6 +683,7 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
     ]
   }
   if (gear.is === 'clothing') return [...clothingFacts(gear), weight]
+  if (isSupply(gear)) return [weight]
   if (gear.is === 'material') return [[t('weat.fact.forgeChance'), `+${percentText(partsGive(stack.q ?? 0))}`], weight]
   if (gear.is === 'ammo') return [weight]
   if (gear.is === 'gun') {
