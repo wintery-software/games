@@ -9,14 +9,14 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useGearPictures } from '@/components/WeatAdminGoods'
-import { askLog, LogTable, Pages, STACKED, usePages } from '@/components/WeatAdminLog'
+import { AuditLog } from '@/components/AuditLog'
+import { Pages, STACKED, usePages } from '@/components/WeatAdminLog'
 import { Figure, Figures, Money, Part, Tells } from '@/components/WeatAdminParts'
 import { NotLoaded } from '@/components/WeatAdminSection'
 import { type Act, SANCTIONED, UserAct } from '@/components/WeatAdminUserActs'
 import { minuteOf, Standings, useAsked, whereabouts } from '@/components/WeatAdminUserParts'
 import { GearName } from '@/components/WeatGearName'
 import { textOf } from '@/i18n'
-import { LOG_PAGE, type LogEntry } from '@/shared/adminLog'
 import { timeText } from '@/shared/timeRange'
 import { ATTRIBUTE_KINDS, freePoints, levelOf, POINTS_MAX } from '@/weat/attributes'
 import type { Where } from '@/weat/changes'
@@ -57,7 +57,7 @@ export function OneUser({ id, isOpen }: { id: string; isOpen: boolean }) {
     ['things', '物品', player ? <Things key="things" {...{ player, pictures }} onAct={setAct} /> : none],
     ['coins', '金币', player ? <Coins key={done} {...{ id, player, isOpen }} flow={got.coins} onAct={setAct} /> : none],
     ['lives', '战斗', player ? <Lives key="lives" {...{ id, player, isOpen }} /> : none],
-    ['log', '操作记录', <Log key={done} {...{ id, isOpen }} />],
+    ['log', '审计日志', <Log key={done} {...{ id, isOpen }} />],
   ]
   return (
     <>
@@ -450,11 +450,9 @@ function Lives({ id, player: { life }, isOpen }: { id: string; player: Player; i
 }
 
 function Log({ id, isOpen }: { id: string; isOpen: boolean }) {
-  const time = useTimeRange(ALL_TIME)
-  const log = usePages(useCallback((before?: LogEntry) => askLog('all', { time, before: before?.id, about: id }), [id, time]), LOG_PAGE, isOpen)
   return (
-    <Part name="操作记录">
-      <Pages of={log}>{(entries) => <LogTable entries={entries} />}</Pages>
+    <Part name="审计日志">
+      <AuditLog isOpen={isOpen} only={{ type: 'user', object: id }} />
     </Part>
   )
 }

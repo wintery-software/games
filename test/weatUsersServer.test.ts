@@ -4,16 +4,14 @@
 import { DatabaseSync } from 'node:sqlite'
 import { beforeEach, expect, test, vi } from 'vitest'
 
-import { d1, migrated } from './d1'
+import { auditOf, d1, migrated, WHY } from './d1'
 
 vi.mock('cloudflare:workers', () => ({ DurableObject: class {} }))
 
 import type { User } from '../worker/auth'
-import { handleAdmin } from '../worker/admin'
 import { deviceOf, History, type Sql } from '../worker/weatHistory'
 import { sanctionsOf } from '../worker/weatSanctions'
 import { handleWeatUsers } from '../worker/weatUsers'
-import type { LogEntry } from '@/shared/adminLog'
 import { HISTORY_PAGE, REASON_MOST } from '@/weat/users'
 
 type Env = Parameters<typeof handleWeatUsers>[1]
@@ -35,16 +33,15 @@ beforeEach(() => {
     players: async () => ({ players: [{ id: 'u2', level: 3, coins: 5, at: { x: 0, z: 0 }, place: null, isOnline, visit: null }], active: { 7: 1 } }),
     player: async () => ({ player: null, isOnline, isDown: false, visits: [], coins: { earned: 0, spent: 0 } }),
     change: hear('change', () => result),
-    putOut: hear('putOut', () => true),
+    kick: hear('kick', () => isOnline),
     sanctioned: hear('sanctioned', () => undefined),
   }
   env = { DB: d1(db), DEV_ORIGINS: 'http://x', WEAT_AREAS: { getByName: () => world } } as unknown as Env
 })
 const ask = async (method: string, path = '', body?: unknown, by = winter) => {
-  const res = (await handleWeatUsers(new Request(`http://x/api/weat/users${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) }), env, by))!
+  const res = (await handleWeatUsers(new Request(`http://x/api/weat/users${path}`, { method, headers: WHY, body: body === undefined ? undefined : JSON.stringify(body) }), env, by))!
   return [res.status, await res.json()] as [number, Record<string, unknown>]
 }
-const logged = async (about: string) => ((await (await handleAdmin(new Request(`http://x/api/admin/log?about=${about}`), env, winter))!.json()) as { entries: LogEntry[] }).entries.map(({ user, task, detail, result }) => [user.username, task, detail, result])
 
 test('only the super admin is told of the players, and may do anything to them', async () => {
   for (const [method, path] of [['GET', ''], ['GET', '/u2'], ['POST', '/u2/kick'], ['PUT', '/u2/ban']] as const) expect((await ask(method, path, method === 'GET' ? undefined : {}, player))[0]).toBe(403)
@@ -57,7 +54,7 @@ test('only the super admin is told of the players, and may do anything to them',
 test('nobody bans, mutes or puts out themself', async () => {
   for (const [method, what] of [['POST', 'kick'], ['PUT', 'ban'], ['PUT', 'mute'], ['DELETE', 'ban']]) expect(await ask(method, `/u1/${what}`, { reason: '测试', hours: 1 })).toEqual([400, { error: 'self' }])
   expect(asked).toEqual([])
-  expect(await logged('u1')).toEqual([])
+  expect(auditOf(db)).toEqual([])
 })
 
 test('a ban is laid with its reason and its time, told to the world, and lifted, each written down once', async () => {
@@ -72,10 +69,13 @@ test('a ban is laid with its reason and its time, told to the world, and lifted,
   for (let i = 0; i < 2; i++) expect((await ask('DELETE', '/u2/ban'))[0]).toBe(200)
   expect(await sanctionsOf(env.DB, 'u2')).toEqual({})
   expect(asked).toEqual(Array(4).fill(['sanctioned', 'u2']))
-  expect(await logged('u2')).toEqual([
-    ['winter', 'unban', '乙（player）', 'ok'],
-    ['winter', 'ban', '乙（player）：永久，再次作弊', 'ok'],
-    ['winter', 'ban', '乙（player）：2 天，作弊', 'ok'],
+  expect(auditOf(db)).toEqual([
+    ['u1', 'user', 'u2', 'ban/until', null, ban!.until],
+    ['u1', 'user', 'u2', 'ban/reason', null, '作弊'],
+    ['u1', 'user', 'u2', 'ban/until', ban!.until, 'forever'],
+    ['u1', 'user', 'u2', 'ban/reason', '作弊', '再次作弊'],
+    ['u1', 'user', 'u2', 'ban/until', 'forever', null],
+    ['u1', 'user', 'u2', 'ban/reason', '再次作弊', null],
   ])
 })
 test('what is over holds no more', async () => {
@@ -85,28 +85,21 @@ test('what is over holds no more', async () => {
   expect(await sanctionsOf(env.DB, 'u2')).toEqual({})
 })
 
-test('things and coins are changed by the world, with one line of the log for each run', async () => {
+test('things and coins are changed by the world, which is told who by and why', async () => {
   const change = { do: 'coins', n: -5 }
   expect(await ask('POST', '/u2/changes', { run: 'r1', change })).toEqual([200, { result: 'ok' }])
   await ask('POST', '/u2/changes', { run: 'r1', change })
-  expect(asked[0]).toEqual(['change', 'r1', 'u2', change])
+  expect(asked[0]).toEqual(['change', 'r1', 'u2', change, expect.objectContaining({ actor: 'u1', source: 'page', reason: '测试' })])
   result = 'coins'
   expect(await ask('POST', '/u2/changes', { run: 'r2', change })).toEqual([409, { result: 'coins' }])
   for (const wrong of [{ change }, { run: 'r3', change: { do: 'coins', n: 0 } }, { run: 'r3', change: { do: 'move', to: 'nowhere' } }]) expect((await ask('POST', '/u2/changes', wrong))[0]).toBe(400)
-  expect(await logged('u2')).toEqual([
-    ['winter', 'coins', '乙（player）：−5', 'coins'],
-    ['winter', 'coins', '乙（player）：−5', 'ok'],
-  ])
 })
 
-test('one who is not there is not put out, and nothing is written down', async () => {
+test('one who is not there is not put out', async () => {
   isOnline = false
   expect(await ask('POST', '/u2/kick')).toEqual([409, { result: 'away' }])
-  expect(asked).toEqual([])
   isOnline = true
   expect((await ask('POST', '/u2/kick'))[0]).toBe(200)
-  expect(asked).toEqual([['putOut', 'u2', { code: 'kicked' }]])
-  expect(await logged('u2')).toEqual([['winter', 'kick', '乙（player）', 'ok']])
 })
 
 // ── What the world writes down ──

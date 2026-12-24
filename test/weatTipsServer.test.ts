@@ -9,7 +9,7 @@ import { SOURCE_LOCALE } from '@/i18n/locales'
 import { OTHER_LOCALES, PAGE_TIPS, TIPS } from '@/weat/tips'
 import type { Translation } from '@/weat/translation'
 
-import { d1, migrated } from './d1'
+import { d1, migrated, WHY } from './d1'
 
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {
@@ -70,7 +70,7 @@ beforeEach(async () => {
 afterEach(() => void api.close())
 
 const call = async (handle: Handler, path: string, user: User, method: string, body?: unknown) => {
-  const r = (await handle(new Request(`http://x/api/weat/${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) }), env, user))!
+  const r = (await handle(new Request(`http://x/api/weat/${path}`, { method, headers: WHY, body: body === undefined ? undefined : JSON.stringify(body) }), env, user))!
   return { status: r.status, json: (await r.json().catch(() => null)) as Record<string, unknown> }
 }
 const tips = (user: User, method: string, body?: unknown) => call(handleWeatTips, 'tips', user, method, body)

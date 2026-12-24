@@ -3,6 +3,7 @@ import { useForm } from '@tanstack/react-form'
 import { ChevronRight, Pencil } from 'lucide-react'
 import * as z from 'zod'
 
+import { sendAdmin } from '@/components/AuditReason'
 import { openPage, PageActions } from '@/components/AdminShell'
 import { TimeRangePicker } from '@/components/TimeRangePicker'
 import { Button } from '@/components/ui/button'
@@ -256,7 +257,8 @@ function NameForm({ shop, onDone }: { shop: AdminPlace; onDone: () => void }) {
     onSubmit: async ({ value }) => {
       setTrouble('')
       const name = { zh: value.zh.trim() || null, other: value.other.trim() || null }
-      const res = await fetch(`/api/weat/shops/${shop.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, was }) }).catch(() => null)
+      const res = await sendAdmin(`/api/weat/shops/${shop.id}`, { name, was }, { method: 'PUT' })
+      if (res === undefined) return
       if (!res?.ok) return setTrouble(res?.status === 409 ? '名称已在其他页面修改' : '保存失败')
       const before = placeName(shop.id)
       await reload()

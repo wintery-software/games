@@ -3,6 +3,7 @@ import { ArrowLeft, Banknote, ChartNoAxesCombined, Clover, Crosshair, Gauge, Goa
 
 import { askToSignIn, useAccount } from '@/components/account'
 import { type AdminGroup, type AdminPage, AdminShell, type AdminWay } from '@/components/AdminShell'
+import { ReasonAsked } from '@/components/AuditReason'
 import { useForcedLook } from '@/components/look'
 import { go, screenOf } from '@/components/nav'
 import { Button } from '@/components/ui/button'
@@ -67,7 +68,7 @@ const contentOf = (untranslated: number, ready: number): readonly AdminPage[] =>
   { id: 'assets', name: '素材管理', icon: Palette, isWide: true, badge: ready > 0 && <span aria-label={`待确认 ${ready} 项`}>{ready}</span>, View: WeatAdminAssets },
 ]
 const PERFORMANCE: AdminPage = { id: 'performance', name: '性能', icon: Gauge, isWide: true, View: WeatAdminPerformance }
-const LOG: AdminPage = { id: 'log', name: '操作记录', icon: History, isWide: true, View: WeatAdminLog }
+const LOG: AdminPage = { id: 'log', name: '审计日志', icon: History, isWide: true, View: WeatAdminLog }
 const groupsOf = (untranslated: number, ready: number, isSuper: boolean): readonly AdminGroup[] => [
   { name: 'Weat', pages: isSuper ? [OVERVIEW, USERS] : [OVERVIEW] },
   { name: '经济', pages: ECONOMY },
@@ -108,6 +109,7 @@ export default function WeatAdmin() {
           <AssetsContext.Provider value={assets}>
             <AdminShell name="Weat 管理员后台" groups={groupsOf(translating.now?.waiting.length ?? 0, readyIn(assets), isSuper)} ways={WAYS} first="overview" aliases={{ prices: 'shops' }} />
             <AssetsAsked />
+            <ReasonAsked />
           </AssetsContext.Provider>
         </TranslatingNow.Provider>
       </WeatAdminData>

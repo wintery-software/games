@@ -23,7 +23,7 @@ import { giverAt } from '../src/weat/errands'
 import type { Stretch, TimeRange } from '../src/shared/timeRange'
 import { FIRST_AREA, isLand, LAND_PARTS, PART_SIZE } from '../src/weat/grid'
 import type { GearKind } from '../src/weat/gear'
-import { type Change, changeHeld, type Result } from '../src/weat/changes'
+import { type Change, changeHeld, heldOf, type Result } from '../src/weat/changes'
 import type { PutOut, ToWorld } from '../src/weat/net'
 import { renewKept } from '../src/weat/oldKept'
 import { TICK_MS, type WorldPerformance } from '../src/weat/performance'
@@ -32,13 +32,12 @@ import { Sandbox } from '../src/weat/sandbox'
 import { CODE_MAX } from '../src/weat/script'
 import type { HistoryKind, OnePlayer, PlayerNow, Sanctions } from '../src/weat/users'
 import { PLACE, WEATHER_URL, weatherFrom, type Weather } from '../src/weat/weather'
-import { logged } from './adminLog'
-import { SYSTEM_ID } from './system'
-import { contribute, logStage, modelKept } from './weatAlliance'
+import { type Act, type Entry, entriesBetween, pending, sendPending, systemAct } from './audit'
+import { contribute, modelKept, STAGE_REASON } from './weatAlliance'
 import { economyKept } from './weatEconomy'
 import { gunEditsKept } from './weatGuns'
 import { deviceOf, History } from './weatHistory'
-import { changeTold, type LuckAsk, type LuckNow } from './weatLuck'
+import { type LuckAsk, luckEntries, type LuckNow, luckNowEntry, luckReason } from './weatLuck'
 import { Meter } from './weatMeter'
 import { askedBy, Pages } from './weatPages'
 import { sanctionsOf } from './weatSanctions'
@@ -137,7 +136,11 @@ export class WeatArea extends DurableObject<Env> {
         const points = await contribute(this.env.DB, area, given)
         this.world.written(given)
         this.world.setGoals({ points })
-        for (const done of this.world.completed.splice(0)) await logStage(this.env.DB, area, done)
+        for (const { goal, stage } of this.world.completed.splice(0)) {
+          const act = await systemAct(this.env, 'system', STAGE_REASON)
+          await this.ctx.storage.put(this.noted(act, [{ action: 'update', type: 'alliance', object: '', attribute: `stage/${goal}`, before: stage - 1, after: stage }]))
+          await this.tellNoted()
+        }
       } catch (e) {
         console.warn('alliance:', e)
       }
@@ -148,23 +151,32 @@ export class WeatArea extends DurableObject<Env> {
    * Changes something of a player (weatGifts.ts, weatUsers.ts), here or not, once for each `run`: its name is kept in the
    * same write as that is. 'ok', also if it was made before; or why it was not: 'room', no room for all; 'down', they have
    * fallen; 'stranger', they were never here; 'gone', it is not there any more; 'coins', they have fewer; 'away', they
-   * are not here, and have to be.
+   * are not here, and have to be. Null: that name is of something else.
    */
-  async change(run: string, id: string, change: Change): Promise<Result> {
+  async change(run: string, id: string, change: Change, act: Act): Promise<Result | null> {
     const key = `run:${run}`
-    if (await this.ctx.storage.get(key)) return 'ok'
-    const done = { [key]: { to: id, at: Date.now() } }
+    const asked = JSON.stringify([id, change])
+    const before = await this.ctx.storage.get<{ asked: string }>(key)
+    if (before) return before.asked === asked ? 'ok' : null
+    const done = { [key]: { asked, at: Date.now() } }
+    const keep = async (was: ReturnType<typeof heldOf>, now: Player) => {
+      await this.save({ ...done, [`player:${id}`]: now, ...this.noted(act, entriesBetween('user', id, was, heldOf(now))) })
+      await this.tellNoted()
+    }
     // (The land there, before anything of theirs is looked at.)
     if (change.do === 'move' && change.to) await this.land.parts?.round([giverAt(change.to)])
     const kept = this.world.players.has(id) ? undefined : await this.ctx.storage.get<Player>(`player:${id}`)
     // (Asked again: they may have come meanwhile.)
     if (this.world.players.has(id)) {
+      const now = () => this.world.playerKept(this.world.players.get(id)!)
+      const was = heldOf(now())
       const result = this.world.change(id, change)
-      if (result === 'ok') await this.save({ ...done, [`player:${id}`]: structuredClone(this.world.playerKept(this.world.players.get(id)!)) })
+      if (result === 'ok') await keep(was, structuredClone(now()))
       return result
     }
     if (!kept) return 'stranger'
     renewKept(kept)
+    const was = heldOf(kept)
     if (change.do === 'move') {
       const at = change.to && this.world.beforeDoor(change.to)
       if (!at) return change.to ? 'room' : 'away'
@@ -174,7 +186,7 @@ export class WeatArea extends DurableObject<Env> {
       if (result !== 'ok') return result
       if (change.do === 'coins') this.world.noteChange(id, change.n)
     }
-    await this.save({ ...done, [`player:${id}`]: kept })
+    await keep(was, kept)
     return 'ok'
   }
 
@@ -205,6 +217,14 @@ export class WeatArea extends DurableObject<Env> {
     if (!ws) return false
     this.refuse(ws, why)
     await this.goes(id, ws)
+    return true
+  }
+  /** The same, as an admin does it. */
+  async kick(id: string, act: Act) {
+    if (!this.pages.socketOf(id)) return false
+    await this.ctx.storage.put(this.noted(act, [{ type: 'user', object: id, attribute: 'isOnline', before: 1, after: 0 }]))
+    await this.putOut(id, { code: 'kicked' })
+    await this.tellNoted()
     return true
   }
   /** What a player may not do is so as it now is in the database (weatSanctions.ts). */
@@ -270,11 +290,11 @@ export class WeatArea extends DurableObject<Env> {
   async shops() {
     return { shops: this.world.shopsNow(), online: this.world.players.size, rises: this.world.zones.now }
   }
-  /** A shop has so many of a thing, as an admin sets it, until the next truck; how many there were. */
-  async setStock(shop: Shop, kind: GearKind, n: number) {
-    const was = this.world.setStock(shop, kind, n)
-    await this.save()
-    return was
+  /** A shop has so many of a thing, as an admin sets it, until the next truck. */
+  async setStock(shop: Shop, kind: GearKind, n: number, act: Act) {
+    const attribute = `stock/${kind}`
+    await this.save(this.noted(act, entriesBetween('shop', shop.id, { [attribute]: this.world.setStock(shop, kind, n) }, { [attribute]: n })))
+    await this.tellNoted()
   }
 
   /** The luck there is, and what it is by (weatLuck.ts). */
@@ -285,25 +305,28 @@ export class WeatArea extends DurableObject<Env> {
     return { set: world.luckSet, policy: world.luckPolicy, version: this.luckVersion, now: world.luck, last: world.luckByRules().last, facts: world.luckFacts() }
   }
   /** As an admin sets it: null, and nothing done, if it has been set anew since the version they saw. */
-  async setLuck({ set, policy, version }: LuckAsk): Promise<LuckNow | null> {
+  async setLuck({ set, policy, version }: LuckAsk, act: Act): Promise<LuckNow | null> {
     if (version !== this.luckVersion) return null
+    const entries = luckEntries({ set: this.world.luckSet, policy: this.world.luckPolicy }, { set, policy })
     this.luckVersion++
     this.world.luckSet = set
     this.world.luckPolicy = policy
     // (All in one go; no one hears of the change before it is kept. What it now is, is in the log as set, not as changed by itself.)
     this.luckTold = this.world.luck
-    await this.ctx.storage.put({ luck: set, luckPolicy: policy, luckVersion: this.luckVersion, luckTold: this.luckTold })
+    await this.ctx.storage.put({ luck: set, luckPolicy: policy, luckVersion: this.luckVersion, luckTold: this.luckTold, ...this.noted(act, entries) })
+    await this.tellNoted()
     return this.luck()
   }
-  /** Luck that has changed by its rules is written down in the admins' log, as done by the site itself. */
+  /** Luck that has changed by its rules is written down in the audit log, as done by the site itself. */
   private async tellLuck() {
     const { luck } = this.world
     const was = this.luckTold
     if (luck === was) return
     this.luckTold = luck
     try {
-      const detail = changeTold(was, luck, this.world.luckPolicy, this.world.luckByRules(), this.ctx.id.name)
-      await logged(this.env.DB, { by: SYSTEM_ID, task: 'luckChange', detail, at: Date.now() }, () => this.ctx.storage.put('luckTold', luck))
+      const act = await systemAct(this.env, 'schedule', luckReason(this.world.luckPolicy, this.world.luckByRules()))
+      await this.ctx.storage.put({ luckTold: luck, ...this.noted(act, [luckNowEntry(was, luck)]) })
+      await this.tellNoted()
     } catch (e) {
       this.failed('luck', e)
     }
@@ -427,6 +450,24 @@ export class WeatArea extends DurableObject<Env> {
       // Closed already.
     }
   }
+  /** For the write that makes the change, and then handed on to the audit log (audit.ts). In another area than the one all play in: `area:attribute`. */
+  private noted(act: Act, entries: readonly Entry[]) {
+    const area = this.ctx.id.name ?? FIRST_AREA
+    this.isTold = false
+    return pending(act, area === FIRST_AREA ? entries : entries.map((e) => ({ ...e, attribute: `${area}:${e.attribute}` })))
+  }
+  private isTold = false
+  /** (What does not come through is handed on at the next save.) */
+  private async tellNoted() {
+    this.isTold = true
+    try {
+      await sendPending(this.ctx.storage, this.env.DB)
+    } catch (e) {
+      this.isTold = false
+      this.failed('audit', e)
+    }
+  }
+
   /** Something the world goes on without, for now. */
   private failed(where: string, e: unknown) {
     console.warn(`${where}:`, e)
@@ -475,5 +516,6 @@ export class WeatArea extends DurableObject<Env> {
     })
     this.meter.saved(performance.now() - began)
     if (given.length) await this.contributed(given)
+    if (!this.isTold) void this.tellNoted()
   }
 }

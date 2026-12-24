@@ -214,7 +214,7 @@ function Asked({ shown: { asset, name, icon, image, sound }, onDone }: { shown: 
         <Confirmed sound={sound} />
         {open && <State state={open.state} />}
       </DialogTitle>
-      <WishForm name="制作要求" done="加入队列" first={open ? open.wish : ''} isIdle={!!open} onDone={async (wish) => (await send('', { assets: [asset], wish })) && (onDone(), true)}>
+      <WishForm name="制作要求" done="加入队列" first={open ? open.wish : ''} isIdle={!!open} onDone={async (wish) => (await send('', { assets: [asset], wish }, { reason: wish })) && (onDone(), true)}>
         {(icon || image) && <Ground className="h-48 landscape-phone:h-28">{icon ? <TwoSizes icon={icon} most={132} /> : <img src={image} alt="" draggable={false} className="size-32" />}</Ground>}
         {group && (
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">

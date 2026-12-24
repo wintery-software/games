@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode, useCallback, useEffect, useState } from 'react'
 
+import { sendAdmin } from '@/components/AuditReason'
 import { SCREENS } from '@/components/nav'
 import { ALL_TIME, TimeRangePicker, useTimeRange } from '@/components/TimeRangePicker'
 import { Badge } from '@/components/ui/badge'
@@ -199,8 +200,8 @@ export default function Reports() {
   }, [load])
 
   const done = async (r: ReportRead, isDone: boolean) => {
-    const res = await fetch(`/api/reports/${r.id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isDone }) })
-    if (!res.ok) return
+    const res = await sendAdmin(`/api/reports/${r.id}`, { isDone })
+    if (!res?.ok) return
     setState((s) => (s && typeof s === 'object' ? { ...s, reports: s.reports.map((x) => (x.id === r.id ? { ...x, isDone } : x)) } : s))
   }
 

@@ -7,8 +7,8 @@ import { beforeEach, expect, test } from 'vitest'
 import type { AllianceNow, Contribution } from '@/weat/alliance'
 import { dateAt } from '@/weat/sun'
 import type { User } from '../worker/auth'
-import { contribute, handleWeatAlliance, logStage } from '../worker/weatAlliance'
-import { d1, migrated } from './d1'
+import { contribute, handleWeatAlliance } from '../worker/weatAlliance'
+import { auditOf, d1, migrated, WHY } from './d1'
 
 const DAY = 24 * 3600_000
 const NONE = { power: 0, comms: 0, network: 0, training: 0 }
@@ -25,7 +25,7 @@ beforeEach(() => {
   env = { DB: d1(sqlite), DEV_ORIGINS: 'http://localhost:4321', WEAT_AREAS: { getByName: (name: string) => ({ economyChanged: async () => void heard.push(name) }) } } as unknown as Env
 })
 const call = async (by: User, put?: unknown, time = '') => {
-  const r = (await handleWeatAlliance(new Request(`http://x/api/weat/alliance${time}`, put === undefined ? {} : { method: 'PUT', body: JSON.stringify(put) }), env, by))!
+  const r = (await handleWeatAlliance(new Request(`http://x/api/weat/alliance${time}`, put === undefined ? {} : { method: 'PUT', headers: WHY, body: JSON.stringify(put) }), env, by))!
   return { status: r.status, json: (await r.json()) as AllianceNow }
 }
 const [today, before] = [dateAt(Date.now()), dateAt(Date.now() - DAY)]
@@ -51,14 +51,11 @@ test('an admin sees it by day and by player, the most first; no one else does', 
   expect((await call(player)).json).toEqual({ model: '', points: NONE, days: [], players: [], count: 0, canEdit: false })
 })
 test('an admin gives the model another name, once, in the log, and the world hears of it', async () => {
-  const log = () => sqlite.prepare('SELECT user_id, task, detail FROM admin_log').all().map((r) => ({ ...r }))
   expect((await call(player, { model: 'X', was: 'The Commons 0.1' })).status).toBe(403)
   for (const model of ['', ' X', 'x'.repeat(41), 3]) expect((await call(winter, { model, was: 'The Commons 0.1' })).status).toBe(400)
   expect((await call(winter, { model: 'X', was: 'Y' })).status).toBe(409)
-  expect([log(), heard]).toEqual([[], []])
+  expect([auditOf(sqlite), heard]).toEqual([[], []])
   expect((await call(winter, { model: 'X', was: 'The Commons 0.1' })).status).toBe(200)
   expect((await call(winter)).json.model).toBe('X')
-  expect([log(), heard]).toEqual([[{ user_id: 'u1', task: 'alliance', detail: '模型名称：The Commons 0.1 → X' }], ['city']])
-  await logStage(env.DB, 'city', { goal: 'power', stage: 1 })
-  expect(log()[1]).toMatchObject({ task: 'allianceStage', detail: '恢复供电第 1 阶段已完成' })
+  expect([auditOf(sqlite), heard]).toEqual([[['u1', 'alliance', '', 'model', 'The Commons 0.1', 'X']], ['city']])
 })

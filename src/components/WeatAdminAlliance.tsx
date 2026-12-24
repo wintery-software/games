@@ -4,6 +4,7 @@ import { Pencil } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import * as z from 'zod'
 
+import { sendAdmin } from '@/components/AuditReason'
 import { PageActions } from '@/components/AdminShell'
 import { type TimeOffer, TimeRangePicker, useTimeRange } from '@/components/TimeRangePicker'
 import { Button } from '@/components/ui/button'
@@ -225,7 +226,8 @@ function ModelForm({ model: was, onDone }: { model: string; onDone: () => Promis
     validators: { onChange: MODEL_SCHEMA },
     onSubmit: async ({ value }) => {
       setTrouble('')
-      const res = await fetch('/api/weat/alliance', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: value.model.trim(), was }) }).catch(() => null)
+      const res = await sendAdmin('/api/weat/alliance', { model: value.model.trim(), was }, { method: 'PUT' })
+      if (res === undefined) return
       if (!res?.ok) return setTrouble(res?.status === 409 ? '名称已在其他页面修改' : '保存失败')
       await onDone()
     },

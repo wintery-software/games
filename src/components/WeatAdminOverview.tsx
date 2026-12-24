@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 
 import { openPage, PageActions } from '@/components/AdminShell'
+import { Actor, askAudit, togetherOf, whatText } from '@/components/AuditLog'
 import { when } from '@/components/Reports'
 import { TimeRangePicker } from '@/components/TimeRangePicker'
 import { Button } from '@/components/ui/button'
 import { useLive, WithDraft } from '@/components/WeatAdminDraft'
-import { askLog, By, Done } from '@/components/WeatAdminLog'
 import { DayBar, Figure, Figures, Money, Part, ShopState, told, TRADE_TIME, TradeChart, tradeOn, useDates, useNow } from '@/components/WeatAdminParts'
-import { type LogEntry, TASKS } from '@/shared/adminLog'
+import type { AuditEntry } from '@/shared/audit'
 import { hoursAtDoor, placeName } from '@/weat/say'
 import { isOpenAt } from '@/weat/hours'
 import { SHOPS } from '@/weat/shops'
@@ -23,14 +23,14 @@ function Overview({ isOpen }: { isOpen: boolean }) {
   const { shops, online, rises, at } = useLive()
   const now = useNow()
   const [luck, setLuck] = useState<number | null>(null)
-  const [log, setLog] = useState<readonly LogEntry[]>([])
+  const [log, setLog] = useState<readonly AuditEntry[][]>([])
   // (With each look at the shops.)
   useEffect(() => {
     if (!isOpen) return
     void fetch('/api/weat/luck', { cache: 'no-store' })
       .then(async (res) => res.ok && setLuck(((await res.json()) as { now: number }).now))
       .catch(() => {})
-    void askLog('all').then((entries) => entries && setLog(entries.slice(0, RECENT)))
+    void askAudit().then((entries) => entries && setLog(togetherOf(entries).slice(0, RECENT)))
   }, [isOpen, at])
   const dates = useDates(TRADE_TIME, now)
   const percent = luck === null ? null : Math.round(luck * 100)
@@ -72,19 +72,21 @@ function Overview({ isOpen }: { isOpen: boolean }) {
         <Part name="区域智械等级">
           <Zones rises={rises} />
         </Part>
-        <Part name="最近操作" action={<More to="log" />}>
+        <Part name="最近更改" action={<More to="log" />}>
           {log.length ? (
             <ul className="-my-2 flex flex-col divide-y">
-              {log.map((e) => (
+              {log.map(([e, ...rest]) => (
                 <li key={e.id} className="flex flex-col gap-0.5 py-2.5">
                   <span className="flex items-center gap-2">
-                    <span className="font-medium">{TASKS[e.task] ?? e.task}</span>
-                    <Done result={e.result} />
+                    <span className="truncate font-medium">
+                      {whatText(e).join(' · ')}
+                      {rest.length > 0 && ` 等 ${rest.length + 1} 项`}
+                    </span>
                     <span className="ml-auto shrink-0 text-muted-foreground tabular-nums">
-                      <By user={e.user} /> {when(e.createdAt).slice(5, 16)}
+                      <Actor actor={e.actor} /> {when(e.at).slice(5, 16)}
                     </span>
                   </span>
-                  <span className="line-clamp-2 wrap-anywhere text-muted-foreground">{e.detail}</span>
+                  <span className="line-clamp-2 wrap-anywhere text-muted-foreground">{e.reason}</span>
                 </li>
               ))}
             </ul>

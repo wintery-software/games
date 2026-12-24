@@ -3,6 +3,7 @@ import { useForm } from '@tanstack/react-form'
 import { Download } from 'lucide-react'
 import * as z from 'zod'
 
+import { sendAdmin } from '@/components/AuditReason'
 import { when } from '@/components/Reports'
 import { Badge } from '@/components/ui/badge'
 import { ALL_TIME, useTimeRange } from '@/components/TimeRangePicker'
@@ -45,7 +46,7 @@ export function useSounds() {
 
 const LOOK_BUSY_MS = 8000
 const LOOK_MS = 30_000
-export type Assets = { now: AssetsNow | 'failed' | null; load: () => Promise<void>; send: (path: string, body: object, method?: string) => Promise<boolean> }
+export type Assets = { now: AssetsNow | 'failed' | null; load: () => Promise<void>; /** `reason`: why, where it is said already. False: it was refused. */ send: (path: string, body: object, how?: { method?: 'PUT'; reason?: string }) => Promise<boolean> }
 /** They are asked for again and again, whichever page is shown. */
 export function useAssets(isOn: boolean): Assets {
   const [now, setNow] = useState<Assets['now']>(null)
@@ -55,10 +56,10 @@ export function useAssets(isOn: boolean): Assets {
     setNow((was) => got ?? was ?? 'failed')
   }, [])
   const send = useCallback<Assets['send']>(
-    async (path, body, method = 'POST') => {
-      const res = await fetch(`/api/weat/assets${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null)
+    async (path, body, how) => {
+      const res = await sendAdmin(`/api/weat/assets${path}`, body, how)
       await load()
-      return !!res?.ok
+      return res === undefined || !!res?.ok
     },
     [load],
   )
@@ -150,7 +151,7 @@ function useAct(id: number) {
   const [hasFailed, setHasFailed] = useState(false)
   const act = async (what: TaskAct, note?: string) => {
     setIsBusy(true)
-    setHasFailed(!(await send(`/${id}`, { act: what, note })))
+    setHasFailed(!(await send(`/${id}`, { act: what, note }, { reason: note })))
     setIsBusy(false)
   }
   return { act, isBusy, hasFailed }
@@ -244,7 +245,7 @@ const MAKER_GONE_MS = 20 * 60_000
 function MakingPart({ making: { isOn, aDay, today, seenAt } }: { making: Making }) {
   const { send } = useContext(AssetsContext)!
   const now = useNow(30_000)
-  const set = (to: Partial<Making>) => void send('/making', { isOn, aDay, ...to }, 'PUT')
+  const set = (to: Partial<Making>) => void send('/making', { isOn, aDay, ...to }, { method: 'PUT' })
   const most = A_DAY.map((n) => ({ value: n, label: `${n} 项` }))
   return (
     <Part name="自动制作" action={<Switch aria-label="自动制作" checked={isOn} onCheckedChange={(to) => set({ isOn: to })} />}>
@@ -375,7 +376,7 @@ export function AssetsAsked() {
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogContent showCloseButton={false} className={DIALOG}>
         <DialogTitle>受影响的素材</DialogTitle>
-        <WishForm key={asked.cause} name="制作要求" done="加入队列" first={asked.cause} isIdle={!chosen.length} onDone={async (wish) => (await send('', { assets: chosen, wish, cause: asked.cause })) && (setIsOpen(false), true)}>
+        <WishForm key={asked.cause} name="制作要求" done="加入队列" first={asked.cause} isIdle={!chosen.length} onDone={async (wish) => (await send('', { assets: chosen, wish, cause: asked.cause }, { reason: wish })) && (setIsOpen(false), true)}>
           <ul className="flex flex-col divide-y">
             {asked.assets.map((a) => (
               <li key={a}>

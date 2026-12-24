@@ -6,12 +6,12 @@
 //   PUT /api/weat/<what>    { <what>, version }: all of it, edited from that version: { version }; 400 if it is not what
 //                           it should be, 409 if another edit came first, 403 for anyone who may not, 404 on the site
 
-import { logIf } from './adminLog'
+import { type Act, actOf, audited, noReason } from './audit'
 import { isAdmin, type AdminEnv } from './admin'
 import type { User } from './auth'
 
-/** `what`: its name in the path, the table and the messages. `of`: as it is kept, or null if it is not that. `read`: what was kept, as it holds now. `told`: what an edit changed, in words, for the log (adminLog.ts). */
-export type Edited<T> = { what: 'tips' | 'guns'; of: (v: unknown) => T | null; read?: (v: unknown) => T | null; told: (was: T | null, now: T) => string }
+/** `what`: its name in the path, the table and the messages. `of`: as it is kept, or null if it is not that. `read`: what was kept, as it holds now. `defaults`: what holds where nothing is kept, for the log (audit.ts). */
+export type Edited<T> = { what: 'tips' | 'guns'; of: (v: unknown) => T | null; read?: (v: unknown) => T | null; defaults?: unknown }
 
 export async function readEdited<T>(db: D1Database, { what, read }: Edited<T>): Promise<{ value: T | null; version: number }> {
   const row = await db.prepare(`SELECT ${what} AS value, version FROM weat_${what} WHERE id = 1`).first<{ value: string; version: number }>()
@@ -21,8 +21,8 @@ export async function readEdited<T>(db: D1Database, { what, read }: Edited<T>): 
 }
 
 /** The answer to `request`, or null if it is not about this. `onKept`: once an edit is kept. */
-export async function handleEdited<T>(request: Request, env: AdminEnv, user: User, edited: Edited<T>, onKept?: () => Promise<unknown>): Promise<Response | null> {
-  const { what, of, told } = edited
+export async function handleEdited<T>(request: Request, env: AdminEnv, user: User, edited: Edited<T>, onKept?: (act: Act) => Promise<unknown>): Promise<Response | null> {
+  const { what, of, defaults } = edited
   if (new URL(request.url).pathname !== `/api/weat/${what}`) return null
   if (request.method === 'GET') {
     const { value, version } = await readEdited(env.DB, edited)
@@ -33,22 +33,19 @@ export async function handleEdited<T>(request: Request, env: AdminEnv, user: Use
   const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
   const value = of(body[what])
   if (!value || !Number.isInteger(body.version)) return Response.json({ error: what }, { status: 400 })
-  // (What it changes: of the version it is edited from. Should that not be the last, nothing is written.)
-  const was = await readEdited(env.DB, edited)
-  const at = Date.now()
+  const act = await actOf(request, env, user)
+  if (!act) return noReason()
   // One statement: no other edit comes between the version read and the value written.
-  const [, { results }] = await env.DB.batch<{ version: number }>([
-    logIf(env.DB, { by: user.id, task: what, detail: told(was.value, value), at }, `SELECT 1 WHERE COALESCE((SELECT version FROM weat_${what}), 0) = ?`, body.version),
-    env.DB.prepare(
-      `INSERT INTO weat_${what} (id, ${what}, version, edited_by, edited_at)
-       SELECT 1, ?1, 1, ?3, ?4 WHERE ?2 = 0 OR EXISTS (SELECT 1 FROM weat_${what})
-       ON CONFLICT (id) DO UPDATE SET ${what} = excluded.${what}, version = version + 1, edited_by = excluded.edited_by, edited_at = excluded.edited_at WHERE version = ?2
-       RETURNING version`,
-    ).bind(JSON.stringify(value), body.version, user.id, at),
-  ])
+  const change = env.DB.prepare(
+    `INSERT INTO weat_${what} (id, ${what}, version, edited_by, edited_at)
+     SELECT 1, ?1, 1, ?3, ?4 WHERE ?2 = 0 OR EXISTS (SELECT 1 FROM weat_${what})
+     ON CONFLICT (id) DO UPDATE SET ${what} = excluded.${what}, version = version + 1, edited_by = excluded.edited_by, edited_at = excluded.edited_at WHERE version = ?2
+     RETURNING version`,
+  ).bind(JSON.stringify(value), body.version, user.id, act.at)
+  const [{ results }] = await audited<{ version: number }>(env.DB, act, [change], defaults)
   const row = results[0]
   if (!row) return Response.json({ error: 'version' }, { status: 409 })
   // (Kept it is, whatever comes of this.)
-  await onKept?.().catch((e) => console.warn(`${what}:`, e))
+  await onKept?.(act).catch((e) => console.warn(`${what}:`, e))
   return Response.json({ version: row.version })
 }

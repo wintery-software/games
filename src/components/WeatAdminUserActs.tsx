@@ -1,8 +1,9 @@
-import { type ReactNode, useRef, useState } from 'react'
+import { createContext, type ReactNode, useContext, useRef, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { ChevronsUpDown } from 'lucide-react'
 import * as z from 'zod'
 
+import { REASON, ReasonField, sendAdmin } from '@/components/AuditReason'
 import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -15,7 +16,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Good } from '@/components/WeatAdminGoods'
 import { Money, Tells } from '@/components/WeatAdminParts'
 import { GearName } from '@/components/WeatGearName'
-import { RESULTS } from '@/shared/adminLog'
+import { RESULTS } from '@/shared/audit'
 import { type Change, COINS_MOST, SAFE_PLACES } from '@/weat/changes'
 import { GEAR_KINDS, type GearKind, gearOf, isGraded, type Stack } from '@/weat/gear'
 import { GIFT_MOST } from '@/weat/gifts'
@@ -33,59 +34,75 @@ type Pictures = Record<GearKind, string> | null
 type Props = { act: Act; user: { id: string; name: string }; coins: number; pictures: Pictures; onDone: () => void; onClose: () => void }
 
 /** Asks the server for it: null, it is done; else why not. */
-async function ask(user: string, path: string, method: 'POST' | 'PUT' | 'DELETE', body?: unknown): Promise<{ trouble: string | null; isAnswered: boolean }> {
-  const res = await fetch(`/api/weat/users/${user}/${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }).catch(() => null)
+async function ask(user: string, path: string, method: 'POST' | 'PUT' | 'DELETE', reason: string, body?: unknown): Promise<{ trouble: string | null; isAnswered: boolean }> {
+  const res = await sendAdmin(`/api/weat/users/${user}/${path}`, body, { method, reason })
   if (res?.ok) return { trouble: null, isAnswered: true }
   const { result } = ((await res?.json().catch(() => null)) ?? {}) as { result?: string }
   return { trouble: (result && RESULTS[result]) || '操作失败，请重试', isAnswered: !!result }
+}
+
+/** Why it is done: asked for in each dialog, over its buttons. Null: the form asks for it itself. */
+const Why = createContext<{ value: string; errors: { message?: string }[]; onValue: (to: string) => void } | null>(null)
+function WhyField() {
+  const why = useContext(Why)
+  return why && <ReasonField {...why} />
 }
 
 export function UserAct({ act, user, coins, pictures, onDone, onClose }: Props) {
   const [trouble, setTrouble] = useState<string | null>(null)
   // (Pressed again after no answer came, it is the same one still: it is not done twice.)
   const run = useRef(crypto.randomUUID())
-  const end = async (asked: ReturnType<typeof ask>) => {
+  const [why, setWhy] = useState('')
+  const [errors, setErrors] = useState<{ message?: string }[]>([])
+  const end = async (path: string, method: 'POST' | 'PUT' | 'DELETE', body?: unknown, reason = why) => {
     setTrouble(null)
-    const { trouble, isAnswered } = await asked
+    const is = REASON.safeParse(reason)
+    setErrors(is.error?.issues ?? [])
+    if (!is.success) return
+    const { trouble, isAnswered } = await ask(user.id, path, method, is.data, body)
     if (isAnswered) run.current = crypto.randomUUID()
     if (trouble) return setTrouble(trouble)
     onDone()
     onClose()
   }
-  const change = (change: Change) => end(ask(user.id, 'changes', 'POST', { run: run.current, change }))
+  const change = (change: Change) => end('changes', 'POST', { run: run.current, change })
   const shared = { user, trouble, onClose }
-  switch (act.is) {
-    case 'give':
-      return <Give {...shared} pictures={pictures} onGive={(gift) => change({ do: 'give', gifts: [gift] })} />
-    case 'coins':
-      return <Coins {...shared} coins={coins} onCoins={(n) => change({ do: 'coins', n })} />
-    case 'take':
-      return <Take {...shared} stack={act.stack} picture={pictures?.[act.stack.kind]} onTake={(n) => change({ do: 'take', ...act.from, n })} />
-    case 'move':
-      return <Move {...shared} onMove={(to) => change({ do: 'move', to })} />
-    case 'fix':
-      return (
-        <Confirm {...shared} title="修正位置" action="修正" onDo={() => change({ do: 'move', to: null })}>
-          将 {user.name} 移至最近的可通行位置。
-        </Confirm>
-      )
-    case 'kick':
-      return (
-        <Confirm {...shared} title="强制下线" action="强制下线" isGrave onDo={() => end(ask(user.id, 'kick', 'POST'))}>
-          断开 {user.name} 的连接。该用户可重新进入游戏。
-        </Confirm>
-      )
-    case 'ban':
-    case 'mute':
-      return <Lay {...shared} kind={act.is} onLay={(asked) => end(ask(user.id, act.is, 'PUT', asked))} />
-    case 'unban':
-    case 'unmute': {
-      const kind = act.is === 'unban' ? 'ban' : 'mute'
-      return (
-        <Confirm {...shared} title={`解除${SANCTIONED[kind].name}`} action="解除" onDo={() => end(ask(user.id, kind, 'DELETE'))}>
-          {user.name} 将恢复{SANCTIONED[kind].back}。
-        </Confirm>
-      )
+  const isLaid = act.is === 'ban' || act.is === 'mute'
+  return <Why.Provider value={isLaid ? null : { value: why, errors, onValue: (to) => (setWhy(to), setErrors([])) }}>{dialog()}</Why.Provider>
+  function dialog() {
+    switch (act.is) {
+      case 'give':
+        return <Give {...shared} pictures={pictures} onGive={(gift) => change({ do: 'give', gifts: [gift] })} />
+      case 'coins':
+        return <Coins {...shared} coins={coins} onCoins={(n) => change({ do: 'coins', n })} />
+      case 'take':
+        return <Take {...shared} stack={act.stack} picture={pictures?.[act.stack.kind]} onTake={(n) => change({ do: 'take', ...act.from, n })} />
+      case 'move':
+        return <Move {...shared} onMove={(to) => change({ do: 'move', to })} />
+      case 'fix':
+        return (
+          <Confirm {...shared} title="修正位置" action="修正" onDo={() => change({ do: 'move', to: null })}>
+            将 {user.name} 移至最近的可通行位置。
+          </Confirm>
+        )
+      case 'kick':
+        return (
+          <Confirm {...shared} title="强制下线" action="强制下线" isGrave onDo={() => end('kick', 'POST')}>
+            断开 {user.name} 的连接。该用户可重新进入游戏。
+          </Confirm>
+        )
+      case 'ban':
+      case 'mute':
+        return <Lay {...shared} kind={act.is} onLay={(asked) => end(act.is, 'PUT', asked, asked.reason)} />
+      case 'unban':
+      case 'unmute': {
+        const kind = act.is === 'unban' ? 'ban' : 'mute'
+        return (
+          <Confirm {...shared} title={`解除${SANCTIONED[kind].name}`} action="解除" onDo={() => end(kind, 'DELETE')}>
+            {user.name} 将恢复{SANCTIONED[kind].back}。
+          </Confirm>
+        )
+      }
     }
   }
 }
@@ -98,6 +115,7 @@ function Confirm({ title, action, isGrave, trouble, onDo, onBack, onClose, child
   return (
     <Frame title={title} onClose={onClose}>
       <div className="flex flex-col gap-3">{children}</div>
+      <WhyField />
       {trouble && <FieldError>{trouble}</FieldError>}
       <DialogFooter>
         <Button variant="outline" onClick={onBack ?? onClose}>
@@ -121,15 +139,19 @@ const Frame = ({ title, onClose, children }: { title: string; onClose: () => voi
   </Dialog>
 )
 /** The foot of a form. */
-const Foot = ({ action, isBusy, isGrave, onClose }: { action: string; isBusy: boolean; isGrave?: boolean; onClose: () => void }) => (
-  <DialogFooter>
-    <Button type="button" variant="outline" onClick={onClose}>
-      取消
-    </Button>
-    <Button type="submit" variant={isGrave ? 'destructive' : 'default'} disabled={isBusy}>
-      {action}
-    </Button>
-  </DialogFooter>
+const Foot = ({ action, isBusy, isGrave, trouble, onClose }: { action: string; isBusy: boolean; isGrave?: boolean; trouble?: string | null; onClose: () => void }) => (
+  <>
+    <WhyField />
+    {trouble && <FieldError>{trouble}</FieldError>}
+    <DialogFooter>
+      <Button type="button" variant="outline" onClick={onClose}>
+        取消
+      </Button>
+      <Button type="submit" variant={isGrave ? 'destructive' : 'default'} disabled={isBusy}>
+        {action}
+      </Button>
+    </DialogFooter>
+  </>
 )
 
 type Item<T> = { value: T; label: string }
@@ -215,8 +237,7 @@ function Give({ user, trouble, pictures, onGive, onClose }: Shared & { pictures:
           </form.Subscribe>
           <form.Field name="n">{(field) => <Count id="give-n" name="数量" value={field.state.value} errors={field.state.meta.errors} onValue={field.handleChange} onBlur={field.handleBlur} />}</form.Field>
         </FieldGroup>
-        {trouble && <FieldError>{trouble}</FieldError>}
-        <form.Subscribe selector={(s) => s.isSubmitting}>{(isBusy) => <Foot action="发放" {...{ isBusy, onClose }} />}</form.Subscribe>
+        <form.Subscribe selector={(s) => s.isSubmitting}>{(isBusy) => <Foot action="发放" {...{ isBusy, trouble, onClose }} />}</form.Subscribe>
       </form>
     </Frame>
   )
@@ -252,8 +273,7 @@ function Take({ user, trouble, stack, picture, onTake, onClose }: Shared & { sta
         </div>
         {stack.n > 1 && <form.Field name="n">{(field) => <Count id="take-n" name="收回数量" value={field.state.value} errors={field.state.meta.errors} onValue={field.handleChange} onBlur={field.handleBlur} />}</form.Field>}
         <p className="text-muted-foreground">收回后无法撤销。</p>
-        {trouble && <FieldError>{trouble}</FieldError>}
-        <form.Subscribe selector={(s) => s.isSubmitting}>{(isBusy) => <Foot action="收回" isGrave {...{ isBusy, onClose }} />}</form.Subscribe>
+        <form.Subscribe selector={(s) => s.isSubmitting}>{(isBusy) => <Foot action="收回" isGrave {...{ isBusy, trouble, onClose }} />}</form.Subscribe>
       </form>
     </Frame>
   )
@@ -304,8 +324,7 @@ function Coins({ user, trouble, coins, onCoins, onClose }: Shared & { coins: num
           </form.Field>
           <form.Field name="n">{(field) => <Count id="coins-n" name="金币" value={field.state.value} errors={field.state.meta.errors} onValue={field.handleChange} onBlur={field.handleBlur} />}</form.Field>
         </FieldGroup>
-        {trouble && <FieldError>{trouble}</FieldError>}
-        <form.Subscribe selector={(s) => [s.isSubmitting, s.values.way] as const}>{([isBusy, way]) => <Foot action={way === 'give' ? '发放' : '收回'} isGrave={way === 'take'} {...{ isBusy, onClose }} />}</form.Subscribe>
+        <form.Subscribe selector={(s) => [s.isSubmitting, s.values.way] as const}>{([isBusy, way]) => <Foot action={way === 'give' ? '发放' : '收回'} isGrave={way === 'take'} {...{ isBusy, trouble, onClose }} />}</form.Subscribe>
       </form>
     </Frame>
   )

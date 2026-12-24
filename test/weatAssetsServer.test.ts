@@ -13,7 +13,7 @@ import { placeOfId, planOf } from '@/weat/rooms/all'
 import type { User } from '../worker/auth'
 import { SYSTEM_ID } from '../worker/system'
 import { handleWeatAssets } from '../worker/weatAssets'
-import { d1, migrated } from './d1'
+import { d1, migrated, WHY } from './d1'
 
 type Env = Parameters<typeof handleWeatAssets>[1]
 const user = (id: string, username: string): User => ({ id, username, name: username, chips: 0, totalChips: 0, claims: 0 })
@@ -25,7 +25,7 @@ beforeEach(() => {
   env = { DB: d1(sqlite), DEV_ORIGINS: 'http://x' } as unknown as Env
 })
 const ask = async (by: User | typeof SYSTEM_ID, method: string, path = '', body?: object) => {
-  const r = await handleWeatAssets(new Request(`http://x/api/weat/assets${path}`, { method, ...(body && { body: body instanceof Uint8Array ? (body as Uint8Array<ArrayBuffer>) : JSON.stringify(body) }) }), env, by)
+  const r = await handleWeatAssets(new Request(`http://x/api/weat/assets${path}`, { method, headers: WHY, ...(body && { body: body instanceof Uint8Array ? (body as Uint8Array<ArrayBuffer>) : JSON.stringify(body) }) }), env, by)
   return { status: r?.status ?? 0, json: r?.headers.get('Content-Type')?.includes('json') ? await r.json() : r && new Uint8Array(await r.arrayBuffer()) } as { status: number; json: any }
 }
 const now = async () => (await ask(winter, 'GET')).json as AssetsNow
@@ -109,8 +109,8 @@ test('made, it is looked at, sent back with a word, made again, and put in the g
   expect((await ask(SYSTEM_ID, 'POST', `/${id}/done`, { state: 'replaced', told: '已改' })).status).toBe(200)
   expect((await now()).tasks[0]).toMatchObject({ state: 'replaced', pictures: true, told: '已改' })
   expect((await act('cancel')).status).toBe(409)
-  const log = sqlite.prepare("SELECT detail FROM admin_log WHERE task = 'asset'").all().map((r) => r.detail)
-  expect(log).toEqual(['新增：Reeds Indoor Shooting Range 招牌', '自动制作：开启，每 24 小时最多 3 项', '制作完成：Reeds Indoor Shooting Range 招牌', '退回修改：Reeds Indoor Shooting Range 招牌（再大一些）', '制作完成：Reeds Indoor Shooting Range 招牌', '同意替换：Reeds Indoor Shooting Range 招牌', '自动制作：关闭', '已替换：Reeds Indoor Shooting Range 招牌'])
+  const log = sqlite.prepare("SELECT source, attribute, before, after FROM audit_log WHERE attribute IN ('state', 'isOn', 'notes') ORDER BY id").all().map((r) => Object.values(r).join(' '))
+  expect(log).toEqual(['page state  waiting', 'page isOn 0 1', 'system state waiting making', 'system state making ready', 'page state ready waiting', 'page notes  ["再大一些"]', 'system state waiting making', 'system state making ready', 'page state ready approved', 'page isOn 1 0', 'system state approved replaced'])
 })
 
 test('cancelled as it is made, what is made is not taken; broken off, it has failed and may be made again', async () => {
