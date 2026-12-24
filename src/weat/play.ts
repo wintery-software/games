@@ -3446,7 +3446,8 @@ export class Play {
     if (!p) return
     const g = gearOf(n.kind) as Gun
     if (!isMe) (p.facing = n.facing), ((p as Person).tf = n.facing), ((p as Person).proofS = 0), (p as Person).model.userData.motion.shoot(SHOT_S, kickOf(g))
-    const out = muzzleOf(n.kind, g.isLong)
+    // (Held against a wall, its muzzle is no farther out than that.)
+    const out = Math.min(muzzleOf(n.kind, g.isLong), ...n.ends.map(([x, , z]) => Math.hypot(x - p.x, z - p.z)))
     this.effects.shot([p.x + Math.sin(n.facing) * out, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * out], n.ends)
     this.sound(`gun-${n.kind}`, p.x, p.y, p.z, 1, n.id)
     const sounds = GUN_SOUNDS[n.kind]
