@@ -76,7 +76,7 @@ export const SIGNS: Readonly<Record<string, Sign>> = {
   // In navy on the grey over its brick.
   bank: { wall: [[604.91, 990.71], [590.94, 987.13]], along: 6.85, w: 9.6, h: 0.9, y: 3.45, board: '#e4e4df', letters: '#1d2f55', lines: [{ text: nameOf('Bank of America'), high: 0.62, y: 0.14, thick: 0.2 }] },
   'escape-san-fernando': escapeSign([[5249.3, 176.32], [5238, 170.76]], 6.3, 2.55),
-  'escape-santa-clara': escapeSign([[4918.6, 328.39], [4922.96, 319.81]], 4.8, 2.55),
+  'escape-santa-clara': escapeSign([[4918.6, 328.39], [4922.96, 319.81]], 4.8, 2.8),
   'escape-coleman': escapeSign([[396.95, 509.74], [383.82, 509.43]], 5.46, 3.95),
 }
 /** Where a shut store's goods are now. */
