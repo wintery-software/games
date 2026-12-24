@@ -48,7 +48,7 @@ export default {
     came: '{name} 进入世界',
     rested: '体力已完全恢复',
     /** Near the wall round the land, held by The Creator's machines. */
-    cordon: '前方为 The Creator 封锁线，靠近将遭到射击',
+    cordon: '前方为 The Creator 封锁线，靠近将遭射击',
     /** Over the player, at a new level. */
     levelUp: '等级 {n}',
     /** Coins on the ground, and how many. */
