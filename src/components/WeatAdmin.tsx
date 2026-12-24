@@ -83,7 +83,7 @@ function Tips() {
 /** `untranslated`: so many of the tips wait to be translated. `ready`: so many assets await an admin's word. */
 const contentOf = (untranslated: number, ready: number): readonly AdminPage[] => [
   { id: 'alliance', name: '联盟目标', icon: Goal, isWide: true, View: WeatAdminAlliance },
-  { id: 'guns', name: '枪械', icon: Crosshair, isWide: true, View: Guns },
+  { id: 'guns', name: '武器', icon: Crosshair, isWide: true, View: Guns },
   {
     id: 'functions',
     name: '函数',

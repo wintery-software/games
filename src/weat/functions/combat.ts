@@ -149,7 +149,7 @@ export const COMBAT: readonly GameFunction[] = [
         lines: () => [{ name: '空中', of: (r) => degrees(asideOf(GUNS.ar15, 1, true, given(r, 0))) }, { name: '地面', of: (r) => degrees(asideOf(GUNS.ar15, 1, false, given(r, 0))) }],
       },
     ],
-    pages: [{ id: 'guns', name: '枪械' }],
+    pages: [{ id: 'guns', name: '武器' }],
     trial: {
       inputs: [pickOf('gun', '枪械', GUN_KINDS.map(gearWord), GUN_KINDS.indexOf('ar15')), { key: 'far', name: '距离', unit: '米', first: 20, from: 1, to: 200, step: 1 }, pickOf('air', '位置', ['地面', '空中'], 1)],
       facts: ({ gun, far }) => [

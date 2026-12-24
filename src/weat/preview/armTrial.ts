@@ -1,20 +1,21 @@
-// A gun tried on the lane: in the hands of one who stands at its beginning, against a board or robots of a kind, so far
-// off; and what its shots have done.
+// A weapon tried on the lane, a gun or one that is swung: in the hands of one who stands at its beginning, against a board
+// or robots of a kind, so far off; and what its shots or blows have done.
 
-import { gunAt, newStack } from '../gear'
+import { gearIn, gunAt, type GearKind, newStack } from '../gear'
 import { type GunEdits, setGunEdits } from '../gunEdits'
-import type { GunKind } from '../guns'
 import type { Robot } from '../horde'
 import { cellOf } from '../kinds'
 import type { News } from '../net'
+import { type NumberEdits, setNumbers } from '../numbers'
 import { MUZZLE_H } from '../shot'
+import type { Armed } from '../weaponAffixes'
 import type { RobotKind } from '../robots'
 import { GROUND_Y, LANE } from './ground'
-import { heldStack, type Scope } from './held'
+import { type Fit, heldStack } from './held'
 import { ALONG, LocalWorld } from './local'
 
-/** `many`: one behind another. `isComing`: they come for whoever fires; else they stand. */
-export type Trial = { gun: GunKind; scope: Scope; target: 'board' | RobotKind; far: number; many: number; isComing: boolean }
+/** `fit`: the same one as long as nothing on it changes. `many`: one behind another. `isComing`: they come for whoever fires; else they stand. */
+export type Trial = { kind: GearKind; fit: Fit; target: 'board' | RobotKind; far: number; many: number; isComing: boolean }
 /** Where a shot went through the plane of the board: to the right of its middle, as who fires sees it, and over the ground (m). */
 export type Hole = readonly [across: number, high: number]
 export type Tally = { fired: number; hit: number; damage: number; killed: number; /** Rounds, and seconds from the first of them, for the last kill. */ last: { rounds: number; s: number } | null; holes: readonly Hole[] }
@@ -35,7 +36,7 @@ const NOT_BEGUN = { rounds: 0, from: 0 }
 
 type Place = { x: number; robot: Robot | null; againAt: number }
 
-export class GunTrial {
+export class ArmTrial {
   readonly local: LocalWorld
   trial: Trial | null = null
   private places: Place[] = []
@@ -53,13 +54,13 @@ export class GunTrial {
     this.local.heard = this.heard
   }
 
-  /** What is tried from now on; anything but the gun and what is on it changed, all anew. */
+  /** What is tried from now on; anything but the weapon and what is on it changed, all anew. */
   set(trial: Trial) {
     const { world, me } = this.local
     const was = this.trial
     this.trial = trial
-    if (was?.gun !== trial.gun || was.scope !== trial.scope) {
-      me.pack[0] = heldStack(trial.gun, trial.scope)
+    if (was?.kind !== trial.kind || was.fit !== trial.fit) {
+      me.pack[0] = heldStack(trial.kind, trial.fit)
       Object.assign(me, { hand: 0, reload: null, isOwnNew: true })
     }
     if (was && was.target === trial.target && was.far === trial.far && was.many === trial.many && was.isComing === trial.isComing) return this.clear()
@@ -81,7 +82,14 @@ export class GunTrial {
     this.local.world.setGuns(edits)
     // (What it holds may be less now.)
     const { me } = this.local
-    if (me.pack[0]) (me.pack[0].loaded = gunAt(me.pack, 0)!.holds), (me.isOwnNew = true)
+    const gun = gunAt(me.pack, 0)
+    if (gun) (me.pack[0]!.loaded = gun.holds), (me.isOwnNew = true)
+    this.clear()
+  }
+  /** Those the game's functions go by. */
+  setNumbers(edits: NumberEdits) {
+    setNumbers(edits)
+    this.local.world.setNumbers(edits)
     this.clear()
   }
   /** All as it was at first. */
@@ -101,11 +109,11 @@ export class GunTrial {
     const { world, me } = this.local
     const { trial } = this
     if (!trial) return
-    // (Neither its rounds nor the gun itself come to an end.)
-    const g = gunAt(me.pack, 0)!
-    me.pack[0]!.left = g.hits
+    // (Neither its rounds nor the weapon itself come to an end.)
+    const g = gearIn(me.pack[0]!) as Armed
+    if (me.pack[0]!.left !== undefined) me.pack[0]!.left = g.hits
     me.xp = 0
-    me.pack[1] = newStack(g.ammo, 0, Math.max(ROUNDS_N, g.holds))
+    me.pack[1] = g.is === 'gun' ? newStack(g.ammo, 0, Math.max(ROUNDS_N, g.holds)) : null
     for (const p of this.places) {
       if (p.robot && !world.horde.all.has(p.robot.id)) Object.assign(p, { robot: null, againAt: world.time + AGAIN_S })
       if (!p.robot) {
@@ -133,21 +141,22 @@ export class GunTrial {
   private heard = (news: readonly News[]) => {
     const { me, world } = this.local
     let t = this.tally
-    for (const n of news) {
-      // (What a shot has struck, and killed, is told before the shot itself.)
-      if (n.t === 'robotHurt' && n.by === me.id && n.is !== 'bleeding') {
-        this.done.struck++
+    // (What a shot has struck, and killed, is told before the shot itself; a blow's after it.)
+    const isSwing = (n: News) => n.t === 'swing' && n.id === me.id
+    for (const n of [...news.filter((n) => !isSwing(n)), ...news.filter(isSwing)]) {
+      if (n.t === 'robotHurt' && n.by === me.id) {
+        if (n.is !== 'bleeding') this.done.struck++
         t = { ...t, damage: t.damage + n.damage }
       } else if (n.t === 'robotDied' && n.by === me.id) {
         this.done.killed++
         this.standing--
-      } else if (n.t === 'shoots' && n.id === me.id) {
+      } else if ((n.t === 'shoots' || n.t === 'swing') && n.id === me.id) {
         const { struck, killed } = this.done
         this.done = { struck: 0, killed: 0 }
         // (One at nobody, as the next is still to come, tells nothing of the gun.)
         if (this.boardX === null && this.standing + killed <= 0) continue
         const { rounds, from } = (this.toward = this.toward.rounds ? { ...this.toward, rounds: this.toward.rounds + 1 } : { rounds: 1, from: world.time })
-        const holes = this.boardX === null ? [] : n.ends.flatMap(([x, y, z]): Hole[] => (Math.abs(x - this.boardX!) < 0.2 ? [[z - LANE.z, y - GROUND_Y]] : []))
+        const holes = this.boardX === null || n.t === 'swing' ? [] : n.ends.flatMap(([x, y, z]): Hole[] => (Math.abs(x - this.boardX!) < 0.2 ? [[z - LANE.z, y - GROUND_Y]] : []))
         t = { ...t, fired: t.fired + 1, hit: t.hit + (struck || holes.length ? 1 : 0), killed: t.killed + killed, holes: [...t.holes, ...holes].slice(-HOLES_MOST), ...(killed && { last: { rounds, s: world.time - from } }) }
         if (killed) this.toward = NOT_BEGUN
       }
