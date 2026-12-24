@@ -153,6 +153,30 @@ describe('up again after a fall', () => {
     beside()
     return { w, a, b, beside }
   }
+  test('until their page asks they are down, where they will be up again and out of all harm; only then their 5 seconds begin', () => {
+    const w = make()
+    const b = put(w, 'b', 1.2)
+    w.drain()
+    b.health = 0.5
+    b.effects.bleeding = 60
+    const told = run(w, 3).told.flatMap(({ to, msg }) => (to === 'b' && msg.t === 'fell' ? [msg] : []))
+    expect(told).toHaveLength(1)
+    const { at } = told[0]
+    const near = (p: { x: number; y: number; z: number }) => Math.hypot(p.x - at.x, p.y - at.y, p.z - at.z)
+    expect(near(b)).toBeLessThan(0.02)
+    // (The loading screen: however long it takes.)
+    const a = Object.assign(put(w, 'a', 0, 'bat'), { x: b.x, y: b.y, z: b.z - 1.2 })
+    a.fallFrom = a.y
+    w.horde.add('walker', b.x, b.y, b.z + 1)
+    swing(w, 'a')
+    run(w, 8)
+    expect(b).toMatchObject({ isDown: true, health: HEALTH_MAX })
+    w.hear('b', { t: 'rise' })
+    w.hear('b', { t: 'here' })
+    expect(b.isDown).toBe(false)
+    expect(near(b)).toBeLessThan(2)
+    expect(b.effects.proof).toBeCloseTo(PROOF_S, 1)
+  })
   test('nothing hurts one for 5 seconds, then all does', () => {
     const { w, b, beside } = risen()
     expect(PROOF_S).toBe(5)

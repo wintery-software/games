@@ -175,8 +175,8 @@ export type FromWorld =
   | { t: 'stamina'; left: number; /** As much as there can be for now. */ most: number; isTired: boolean }
   /** So many coins, or so much of a thing, have come to the player, from there. */
   | { t: 'got'; coins?: number; kind?: GearKind; q?: Quality; n?: number; x: number; y: number; z: number }
-  /** The player has fallen: how, and the life it ended. They are up again when they ask (`rise`). */
-  | { t: 'fell'; cause: Cause; life: Life }
+  /** The player has fallen: how, and the life it ended; and where they will be up again, which is when they ask (`rise`), once their page has that place. */
+  | { t: 'fell'; cause: Cause; life: Life; at: { x: number; y: number; z: number } }
   /** The player is put back where the world has them. */
   | { t: 'back'; x: number; y: number; z: number }
   /** The player is in a room now, or, null, out on the land again; and where. */

@@ -104,8 +104,6 @@ const COVER_R = 112
 const RAISED = Math.PI / 6
 /** Before its own picture is taken a zombie has gone so long, to stand as it does on its way (s). */
 const ZOMBIE_POSED_S = 1
-/** How much farther off the foot of what is in the picture may be, for each unit it is tall. */
-const RISES = 1 / Math.tan(RAISED)
 /** Where light comes from that is not the sun's: the moon's, and an item's own picture's. */
 /** Where a person is looked at from, for their picture: before them, a little to a side and over them. */
 const PERSON_VIEW = new T.Vector3(0.42, 0.24, 1).normalize()
@@ -240,6 +238,8 @@ export class Stage {
   readonly turning = new Turning(NORTH_TURN)
   /** From what is looked at to the camera, and the picture's right and up, in the world, as it is turned now. */
   readonly toCamera = new T.Vector3()
+  /** How high over the ground the camera stands (rad): always the same, but in what is seen again (`cut`). */
+  private raised = RAISED
   readonly right = new T.Vector3()
   private up = new T.Vector3()
   readonly sky = new Sky(this.right)
@@ -506,9 +506,9 @@ export class Stage {
     // (A plane's wings reach out of the square it stands in.)
     return Math.max(0, Math.max(left - u - this.camera.right, u - this.camera.right - right, foot - v - this.camera.top, v - this.camera.top - head - top * this.up.y) - (this.land?.wideOf?.(c) ?? 0))
   }
-  /** The same, whichever way the camera is turned. */
+  /** The same, whichever way the camera is turned. (The foot of what is in the picture may be the farther off the taller it is.) */
   private outOfRound(c: number) {
-    return Math.max(0, this.farOf(c) - CHUNK * Math.SQRT1_2 - Math.hypot(this.camera.right, this.camera.top / Math.sin(RAISED)) - (this.land?.topOf(c) ?? HEIGHT) * RISES)
+    return Math.max(0, this.farOf(c) - CHUNK * Math.SQRT1_2 - Math.hypot(this.camera.right, this.camera.top / Math.sin(this.raised)) - (this.land?.topOf(c) ?? HEIGHT) / Math.tan(this.raised))
   }
   private farOf(c: number) {
     const [x, z] = cornerOf(c)
@@ -516,7 +516,7 @@ export class Stage {
   }
   /** Which squares are in the picture, or nearly, the nearest first; those long out of it are let go. */
   private survey() {
-    const at = [Math.round(this.look.x / 4), Math.round(this.look.y / 4), Math.round(this.look.z / 4), Math.round(this.camera.right), Math.round(this.camera.top), Math.round(this.turning.at * 30), Math.round(this.casts.x * 20), Math.round(this.casts.z * 20)].join()
+    const at = [Math.round(this.look.x / 4), Math.round(this.look.y / 4), Math.round(this.look.z / 4), Math.round(this.camera.right), Math.round(this.camera.top), Math.round(this.turning.at * 30), Math.round(this.raised * 30), Math.round(this.casts.x * 20), Math.round(this.casts.z * 20)].join()
     if (at === this.viewed) return
     this.viewed = at
     this.inView = []
@@ -595,6 +595,10 @@ export class Stage {
   /** Whether all that is in the picture is drawn. */
   get isWhole() {
     return !!this.room || this.inView.length > 0 && this.inView.every((c) => this.chunks.has(c) || this.outOf(c) > 0)
+  }
+  /** The same, whichever way the camera is turned. */
+  get isWholeRound() {
+    return this.isWhole && this.round.every((c) => this.chunks.has(c) || this.outOfRound(c) > 0)
   }
   private put(c: number, model: ChunkModel) {
     this.drop(c)
@@ -675,7 +679,7 @@ export class Stage {
     // (In the wall itself, which may not be seen: its outline is.)
     this.addThing('exit', doorGeometry({ x: x - Math.sin(facing) * EXIT_BACK, y, z: z - Math.cos(facing) * EXIT_BACK, w: room.plan.door.w, h: DOOR_H, turn: facing }))
     if (inside.panes.length) group.add(this.outside.mesh(inside.panes))
-    const mirrors = hung.map((m) => new Mirror(m, this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true }), 'vColor.a', 'vColor.rgb')))
+    const mirrors = hung.map((m) => new Mirror(m, this.mirrorFrame()))
     const baths = places.map((p) => new BathModel(p, (g) => this.mesh(g)))
     const door = new Gate(frame, { frame: DOOR, boards: DOOR }, (g) => this.mesh(g))
     const swings = (room.plan.swings ?? []).map((s) => new SwingModel(s, room.slot, (g) => this.mesh(g)))
@@ -1197,7 +1201,7 @@ export class Stage {
 
   private orient() {
     const way = FIRST_WAY + this.turning.at
-    this.toCamera.set(Math.sin(way) * Math.cos(RAISED), Math.sin(RAISED), Math.cos(way) * Math.cos(RAISED))
+    this.toCamera.set(Math.sin(way) * Math.cos(this.raised), Math.sin(this.raised), Math.cos(way) * Math.cos(this.raised))
     this.right.set(Math.cos(way), 0, -Math.sin(way))
     this.up.crossVectors(this.toCamera, this.right)
   }
@@ -1380,6 +1384,17 @@ export class Stage {
     await Promise.all(all)
     target.dispose()
   }
+  /** A mirror as in a bathroom, never seen: while it is kept, so are the shaders of the others. */
+  private mirror: Mirror | null = null
+  /** Has made what only rooms are drawn with, once, while there is time for it. */
+  compileRooms() {
+    if (this.mirror) return
+    this.mirror = new Mirror({ x: 0, y: 0, z: 0, w: 1, h: 1, faces: 'south', lean: 0, by: { x: 0, z: 0, w: 0, d: 0 } }, this.mirrorFrame())
+    this.gl.setRenderTarget(this.target)
+    void this.gl.compileAsync(this.mirror.group, this.camera, this.scene).catch(() => {})
+    this.gl.setRenderTarget(null)
+  }
+  private mirrorFrame = () => this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true }), 'vColor.a', 'vColor.rgb')
   /** (With someone in it.) */
   private compileLift() {
     const p = this.person('')
@@ -1526,11 +1541,17 @@ export class Stage {
 
   /** As it was before a fall: at once at a zoom and turned an angle, with its colours, and nothing in the air. */
   settle(zoom: number, turn: number) {
+    this.cut(zoom, turn)
+    this.drain = 0
+    this.pace = 1
+  }
+  /** Seen from elsewhere at once: a zoom, turned an angle, and so high over the ground (rad); with nothing in the air. */
+  cut(zoom: number, turn: number, raised = RAISED) {
     this.putZoom(zoom)
     this.turning.put(turn)
+    this.raised = raised
     this.orient()
-    this.shake = this.drain = 0
-    this.pace = 1
+    this.shake = 0
     this.effects.clear()
   }
   /** The ground jolts: `k` from 0 to 1. */
@@ -1540,7 +1561,7 @@ export class Stage {
 
   /** How far over level ground so much of the page is (px, right and down). */
   overGround(x: number, y: number) {
-    const [across, near] = [x, y / Math.sin(RAISED)].map((v) => (v * this.dpr) / this.scale / this.unit)
+    const [across, near] = [x, y / Math.sin(this.raised)].map((v) => (v * this.dpr) / this.scale / this.unit)
     return { x: this.right.x * across - this.right.z * near, z: this.right.z * across + this.right.x * near }
   }
   /** Where a point of the world is on the page (px from the canvas's box). */

@@ -1,5 +1,5 @@
-// The survival guide's lines, told one at a time while one waits: fallen, loading, or in the lift (WeatTip.tsx, which
-// writes 「你知道吗：」 before each).
+// The survival guide's lines, told one at a time while one waits: loading, for the first time or up again after a fall, or
+// in the lift (WeatTip.tsx, which writes 「你知道吗：」 before each).
 //
 // They are written in Chinese. One that is synced is told in every other language too, in translation, which no one edits
 // there; one that is not, being funny in Chinese alone, only there. Each other language may have lines of its own besides.
