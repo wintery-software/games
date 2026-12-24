@@ -1,5 +1,5 @@
 import { createContext, lazy, Suspense, useContext, useEffect, useState } from 'react'
-import { ArrowLeft, Banknote, ChartNoAxesCombined, Clover, Crosshair, Gauge, Goal, History, LayoutDashboard, MessageSquareQuote, Package, Palette, ShieldCheck, SquareFunction, Store, Users } from 'lucide-react'
+import { ArrowLeft, Banknote, ChartNoAxesCombined, Clover, Crosshair, Gauge, Goal, History, LayoutDashboard, MessageSquareQuote, Package, Palette, ShieldCheck, SquareFunction, Store, TrendingUp, Users } from 'lucide-react'
 
 import { askToSignIn, useAccount } from '@/components/account'
 import { type AdminGroup, type AdminPage, AdminShell, type AdminWay } from '@/components/AdminShell'
@@ -16,6 +16,7 @@ import { WeatAdminLuck } from '@/components/WeatAdminLuck'
 import { WeatAdminMarket } from '@/components/WeatAdminMarket'
 import { WeatAdminOverview } from '@/components/WeatAdminOverview'
 import { WeatAdminPerformance } from '@/components/WeatAdminPerformance'
+import { WeatAdminPriceRates } from '@/components/WeatAdminPriceRates'
 import { WeatAdminRates } from '@/components/WeatAdminRates'
 import { Section } from '@/components/WeatAdminSection'
 import { WeatAdminShops } from '@/components/WeatAdminShops'
@@ -46,6 +47,7 @@ const USERS: AdminPage = { id: 'users', name: '用户', icon: Users, isWide: tru
 const ECONOMY: readonly AdminPage[] = [
   { id: 'shops', name: '商家', icon: Store, isWide: true, nameOf: (id) => <ShopName id={id} />, View: WeatAdminShops },
   { id: 'goods', name: '商品价格', icon: Package, isWide: true, View: WeatAdminGoods },
+  { id: 'price-rates', name: '物价系数', icon: TrendingUp, isWide: true, View: WeatAdminPriceRates },
   { id: 'rates', name: '报酬与费用', icon: Banknote, isWide: true, View: WeatAdminRates },
   { id: 'market', name: '实际物价', icon: ChartNoAxesCombined, isWide: true, View: WeatAdminMarket },
 ]
