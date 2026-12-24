@@ -53,6 +53,7 @@ export default {
     attack: 'Attack',
     jump: 'Jump',
     map: 'Map',
+    kills: 'Kill Feed',
     loading: 'Loading',
     weather: 'Weather: {kind}, {temperature}°C',
     didYouKnow: 'Did you know? ',

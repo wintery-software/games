@@ -11,7 +11,7 @@ import { SHOT } from '@/weat/guns'
 import type { FromWorld, News } from '@/weat/net'
 import { PLACES, planOf } from '@/weat/rooms/all'
 import { Sandbox } from '@/weat/sandbox'
-import { deathText } from '@/weat/play'
+import { killOf, killText } from '@/weat/kills'
 import { causeText } from '@/weat/say'
 import { healthMost } from '@/weat/stats'
 import { VILLAGE } from './weatVillage'
@@ -144,11 +144,11 @@ describe('player against player', () => {
     expect(a.life.felled).toBe(1)
     expect([...w.drops.values()].find((d) => d.kind === 'coins')).toMatchObject({ n: 70, of: 'b' })
     expect(causeText(cause, 'b')).toBe('a')
-    expect(deathText('b', cause, 'b')).toBe('b 被 a 击倒')
-    expect(deathText('b', cause, 'b', 'a')).toBe('b 被你击倒')
+    const [a1, b1] = ['a', 'b'].map((id) => ({ id, name: id, side: 'player' as const }))
+    expect(killText(killOf(a1, b1, cause))).toBe('a 使用武士刀击倒 b')
     // (The world's own people have no names but what they are.)
     const clerk = { what: 'player', by: { id: 'staff reeds 1-0', name: '' } } as const
-    expect([causeText(clerk, 'b'), deathText('b', clerk, 'b')]).toEqual(['店员', 'b 被店员击倒'])
+    expect(causeText(clerk, 'b')).toBe('店员')
   })
   test('what is no weapon strikes as bare hands do', () => {
     const w = make()

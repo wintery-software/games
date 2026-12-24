@@ -17,7 +17,7 @@ import type { As } from './look'
 import type { Robot } from './horde'
 import LANES from './lanes.json'
 import { linesOf } from './lines'
-import type { News } from './net'
+import type { Cause, News } from './net'
 import { numbers } from './numbers'
 import { carInWay } from './shot'
 import { streetAt } from './street'
@@ -98,7 +98,7 @@ type Host = {
   /** Someone run into: so hard, thrown so fast, and knocked off their feet for so long (s; 0: they are not). */
   ram: (id: string, damage: number, push: { x: number; z: number }, downS: number, by: string | null) => void
   /** The player at its wheel hurt, by whom; thrown out of it, before it blows up. */
-  hurt: (id: string, damage: number, by: string | null) => void
+  hurt: (id: string, damage: number, by: string | null, what: Cause['what']) => void
   alight: (id: string) => void
   /** One of either dragged under a car from now on, or let go of (null) and down for `s` more; whether they are. */
   pin: (who: Robot | Walking, car: number | null, s: number) => boolean
@@ -906,11 +906,11 @@ export class Traffic {
     const way = c.v < 0 ? 1 : c.v > 0 ? -1 : 1
     if (isShattering(v)) c.harm.glass |= 1 << PANES.indexOf(way > 0 ? 'front' : 'back')
     this.wear(c, damage, { x: c.x + Math.sin(c.facing) * 2 * way, y: c.y + 0.6, z: c.z + Math.cos(c.facing) * 2 * way }, null)
-    if (c.harm.who) this.host.hurt(c.harm.who, crashHarm(v), null)
+    if (c.harm.who) this.host.hurt(c.harm.who, crashHarm(v), null, 'car')
     const o = other === null ? undefined : this.all.get(other)
     if (!o || Math.hypot(o.x - c.x, o.z - c.z) > CAR_L * 1.6) return
     // (One that means it hurts whoever is in it.)
-    if (c.harm.driver === 'machine' && o.harm.who) this.host.hurt(o.harm.who, crashHarm(v), null)
+    if (c.harm.driver === 'machine' && o.harm.who) this.host.hurt(o.harm.who, crashHarm(v), null, 'car')
     this.wear(o, damage, { x: (o.x + c.x) / 2, y: o.y + 0.6, z: (o.z + c.z) / 2 }, by)
     o.v *= 0.5
   }
@@ -1045,8 +1045,8 @@ export class Traffic {
     this.wear(c, damage, { ...inCar(c, along, across), y: c.y + 1 }, null)
     return isOpen
   }
-  private hurtDriver(c: Car, damage: number, by: string | null) {
-    if (c.harm.who) return this.host.hurt(c.harm.who, damage, by)
+  private hurtDriver(c: Car, damage: number, by: string | null, what: Cause['what']) {
+    if (c.harm.who) return this.host.hurt(c.harm.who, damage, by, what)
     if (c.harm.driver !== 'in' || (c.driverHealth -= damage) > 0) return
     c.harm.driver = 'dead'
     c.honksLeft = 0
@@ -1082,7 +1082,7 @@ export class Traffic {
     if (at.part === 'pane') {
       const isWhole = paneOf(c.harm, at.at) !== 'broken'
       c.harm.glass |= 1 << at.at
-      if (at.isAtDriver) this.hurtDriver(c, damage * (isWhole ? THROUGH_GLASS : 1) * (c.harm.who ? SHOT.onPlayers : 1), by)
+      if (at.isAtDriver) this.hurtDriver(c, damage * (isWhole ? THROUGH_GLASS : 1) * (c.harm.who ? SHOT.onPlayers : 1), by, 'player')
     }
     this.wear(c, damage * SHOT.onCars * (at.part === 'tyre' ? TYRE_SHARE : at.part === 'pane' && c.harm.driver !== 'machine' ? PANE_SHARE : 1), spot, by)
   }
@@ -1107,8 +1107,8 @@ export class Traffic {
     }
     return false
   }
-  /** An explosion there, reaching so far, `force` of a bomb's. */
-  blast(x: number, y: number, z: number, r: number, force: number, by: string | null) {
+  /** An explosion there, reaching so far, `force` of a bomb's; `what` blew up. */
+  blast(x: number, y: number, z: number, r: number, force: number, by: string | null, what: Cause['what']) {
     for (const c of [...this.all.values()]) {
       if (c.harm.isWreck || Math.abs(c.y - y) > r + 1.5) continue
       const { along, across } = ofCar(c, { x, z })
@@ -1119,7 +1119,7 @@ export class Traffic {
       // (Its windows on that side go, and, near enough, all of them.)
       c.harm.glass |= k > 0.45 ? (1 << PANES.length) - 1 : 1 << paneTo(c.look, { along, across })
       if (k > 0.55) this.flatten(c, (along > 0 ? 0 : 2) + (across > 0 ? 0 : 1))
-      this.hurtDriver(c, BLAST.people * k, by)
+      this.hurtDriver(c, BLAST.people * k, by, what)
       this.wear(c, BLAST.cars * k, { x: c.x, y: c.y + 0.5, z: c.z }, by)
     }
   }

@@ -62,7 +62,7 @@ export default {
     fell: '{name} fell to their death',
     byPlayer: '{by} killed {name}',
     byThing: '{by} killed {name}',
-    byYou: 'You killed {name}',
+    byWith: '{by} killed {name} with {how}',
     bySelf: '{name} killed themselves',
   },
 }
