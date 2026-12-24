@@ -4,16 +4,15 @@ import { expect, test } from 'vitest'
 
 import { windowOf } from '@/weat/fine'
 import told from '@/weat/fireFrames.json'
-import { cornerOf, SQUARES } from '@/weat/grid'
+import { cornerOf } from '@/weat/grid'
 import { survivorsLand } from '@/weat/shut'
-import { wholeLand } from './weatWholeLand'
+import { SQUARES_HERE, wholeLand } from './weatWholeLand'
 
 const land = survivorsLand(await wholeLand())
-const squares = Array.from({ length: SQUARES }, (_, c) => c)
 
 test('a fire on a wall comes out over the sill of a window that burnt out, within its sides', () => {
   let n = 0
-  for (const c of squares) {
+  for (const c of SQUARES_HERE) {
     const walls = land.firesOf!(c).filter((f) => f.wall)
     if (!walls.length) continue
     const [x0, z0] = cornerOf(c)

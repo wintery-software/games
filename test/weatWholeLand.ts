@@ -12,6 +12,12 @@ export const PARTS_HERE = LAND_PARTS.filter((_, i) => !LAND_URLS[i].startsWith('
 /** Whether (x, z) is on one of them, and so far from its edges (m). */
 export const isHere = (x: number, z: number, by = 0) => PARTS_HERE.some(([x0, z0]) => x >= x0 + by && x < x0 + PART_SIZE - by && z >= z0 + by && z < z0 + PART_SIZE - by)
 
+/** The numbers of their squares. */
+export const SQUARES_HERE = LAND_PARTS.flatMap((_, i) => (LAND_URLS[i].startsWith('/weat/city/') ? [] : Array.from({ length: PART_SQUARES }, (_, c) => i * PART_SQUARES + c)))
+
+/** What of the city's lanes lies on them, from one end to the other. */
+export const isLaneHere = ({ at }: { at: readonly number[] }) => at.every((x, i) => i % 2 || isHere(x, at[i + 1]))
+
 export async function wholeLand() {
   const land = readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))), async (url) => new Response(readFileSync(`public${url}`)))
   await land.parts!.round(PARTS_HERE.map(([x, z]) => ({ x: x + PART_SIZE / 2, z: z + PART_SIZE / 2 })))

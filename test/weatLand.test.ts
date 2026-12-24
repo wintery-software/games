@@ -4,12 +4,12 @@
 
 import { expect, test } from 'vitest'
 
-import { Grid, HEIGHT, isJoined, isLand, LAND_FROM, LAND_TO, PART_SIZE, SQUARES } from '@/weat/grid'
+import { Grid, HEIGHT, isJoined, isLand, LAND_FROM, LAND_TO, PART_SIZE } from '@/weat/grid'
 import { kindOf } from '@/weat/kinds'
 import { survivorsLand } from '@/weat/shut'
 import { solidsOf } from '@/weat/solids'
 import { floorAt, isBlockedAt, walk } from '@/weat/walk'
-import { isHere, PARTS_HERE, wholeLand } from './weatWholeLand'
+import { isHere, PARTS_HERE, SQUARES_HERE, wholeLand } from './weatWholeLand'
 
 const land = await wholeLand()
 /** With what those who came through the war have put on it. */
@@ -50,7 +50,7 @@ function walked(grid: Grid, { x, z }: { x: number; z: number } = land.birthplace
 }
 
 test('is whole, and all of it is reached on foot', () => {
-  for (let c = 0; c < SQUARES; c++) for (const cell of land.chunk(c)) if (cell && !kindOf(cell)) throw new Error(`square ${c} holds ${cell}`)
+  for (const c of SQUARES_HERE) for (const cell of land.chunk(c)) if (cell && !kindOf(cell)) throw new Error(`square ${c} holds ${cell}`)
   // (Downtown lies apart from the rest: from the first of its roads.)
   const grid = new Grid(land.chunk)
   const seen = new Set([land.birthplace, ...land.roads.filter((r) => !isJoined(land.birthplace, { x: r[0], z: r[1] })).slice(0, 1).map(([x, z]) => ({ x: x + 0.5, z: z + 0.5 }))].flatMap((from) => [...walked(grid, from, undefined, undefined, isHere)]))

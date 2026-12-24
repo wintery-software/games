@@ -61,9 +61,6 @@ describe('the streets of the map', async () => {
   }, 120_000)
   it('lead to the places there are', () => {
     expect(by('mcdonalds').steps.map((s) => s.name).slice(0, 2)).toEqual(['West Brokaw Road', 'Coleman Avenue'])
-    for (const id of ['costco', 'costco-gas', 'orlo', 'alba', 'aid', 'reeds']) expect(by(id).steps.at(-1)!.turn, id).toBe('arrive')
-  })
-  it('lead as near as a car gets to what is across the railway', () => {
-    for (const id of ['police', 'station']) expect(by(id).steps.at(-1)!.turn, id).toBe('walk')
+    for (const id of ['costco', 'costco-gas', 'orlo', 'alba', 'aid', 'reeds', 'police', 'station']) expect(by(id).steps.at(-1)!.turn, id).toBe('arrive')
   })
 })
