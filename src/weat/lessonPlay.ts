@@ -572,7 +572,7 @@ export class LessonPlay {
     stepOn(z, went, dt)
     z.model.position.set(z.x, z.y, z.z)
     this.stage.move(z.model, { facing: z.facing, vx: dt ? (z.x - was.x) / dt : 0, vz: dt ? (z.z - was.z) / dt : 0, vy: 0, stride: z.stride, step: z.deadS === null ? z.step : 0, leap: 0, isAfter: far < AFTER_R ? 1 : 0, deadS: z.deadS }, dt)
-    this.stage.redden(z.model, z.redS > 0, isOut(z.deadS))
+    this.stage.redden(z.model, z.redS > 0, 0, isOut(z.deadS))
   }
 }
 

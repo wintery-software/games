@@ -25,7 +25,6 @@ const LONG_GUNS: Record<AmmoKind, 'submachineGun' | 'shotgun' | 'rifle' | 'marks
   rifleRounds: 'marksmanRifle',
   longRifleRounds: 'marksmanRifle',
   springfieldRounds: 'marksmanRifle',
-  mauserRounds: 'marksmanRifle',
   sniperRounds: 'sniperRifle',
   heavyRounds: 'sniperRifle',
 }

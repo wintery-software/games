@@ -14,7 +14,9 @@ export const RUN_K = 2.7
 /** A jump on the spot: 0.6 m high. */
 export const JUMP_V = 3.43
 export const GRAVITY = 9.8
-const SWIM_K = 0.55
+/** From a jump one is coming down once this fast: 70 ms after its top, when the server, told only now and then where they are, has seen it too (`FELL_MIN`, game.ts). */
+export const FALLS_V = 0.7
+export const SWIM_K = 0.55
 /** How high a step is walked up, with no jump: a slab. */
 const STRIDE_UP = 0.51
 /** How high one climbs: a cell, and out of the water onto its bank. */

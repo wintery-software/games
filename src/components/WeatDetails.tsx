@@ -7,15 +7,21 @@ import { freePoints } from '@/weat/attributes'
 import type { Own } from '@/weat/net'
 import { STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { healthLost, healthMost } from '@/weat/stats'
-import { SMALL } from '@/weat/style'
+import { BETTER, SMALL, WORSE } from '@/weat/style'
 
 /** `drawn`: its name as it is drawn, where it is more than grey words. */
 export type FactRow = readonly [name: string, value: ReactNode, className?: string, drawn?: ReactNode]
 
+/** One thing that makes a number more or less by `by`, told as `text`: in the colour of better or worse. `isLessBetter`: of a number that is the better the less it is. */
+export const causeFact = (name: string, by: number, text: ReactNode, isLessBetter = false): FactRow => [name, text, by ? (by > 0 === isLessBetter ? WORSE : BETTER) : undefined]
+
 export const clockText = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
 /** So much in a second, more or less. */
-export const rateText = (v: number) => `${v > 0 ? '+' : '−'}${+Math.abs(v).toFixed(2)}/s`
+export const rateText = (v: number) => {
+  const n = +Math.abs(v).toFixed(2)
+  return `${n ? (v > 0 ? '+' : '−') : ''}${n}/s`
+}
 
 /** What there is of what there can be, and by how much that is less than it was (`lost`), in yellow. */
 const LeftText = ({ left, most, lost }: { left: number; most: number; lost: number }) => (

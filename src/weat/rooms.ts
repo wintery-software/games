@@ -11,6 +11,7 @@ import { CHUNK, CHUNK_CELLS, cornerOf, HEIGHT, inChunk, isAmongRooms, ROOMS_D, R
 import { cellOf } from './kinds'
 import type { GateKind } from './passage'
 import type { RobotKind } from './robots'
+import type { Rest } from './spots'
 
 /** From one room to the next, and how far in from its place's corner a room begins (cells). */
 const PITCH = 128
@@ -84,6 +85,10 @@ export type RoomPlan = {
   /** Its lamps: bright, warm, or hardly any. */
   light: 'bright' | 'warm' | 'dim'
 }
+/** Where a room heals, it heals who sits so many times as fast. */
+const SEAT_HEALS = 2
+/** So much health comes back in a second to who is in a room, by how they rest there. */
+export const healsIn = (plan: RoomPlan | null | undefined, how?: Rest) => (plan?.heals ?? 0) * (how === 'sit' ? SEAT_HEALS : 1)
 
 /**
  * A building with a room behind its doors. Its ways in are the ones the land is drawn with (fine.ts), within the area

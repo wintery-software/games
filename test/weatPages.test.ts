@@ -4,6 +4,7 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { describe, expect, test } from 'vitest'
 
+import { lookOf } from '@/weat/look'
 import { World } from '@/weat/game'
 import { newStack } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
@@ -61,7 +62,7 @@ describe('the page a player is on', () => {
 
 test('a player taken over is as they were: in the same place, with the same things, and proof against nothing once in', async () => {
   const w = new World(await Sandbox.make(variant), VILLAGE, undefined, () => 0.5, () => 0, undefined, { isBuildable: false, hasRobots: false })
-  const p = Object.assign(w.join('p', 'p'), { x: 47.5, z: 47.5, y: w.grid.floorUnder(47.5, 47.5, HEIGHT), sparedUntil: 0, gender: 'female' as const, health: 41, coins: 7 })
+  const p = Object.assign(w.join('p', 'p'), { x: 47.5, z: 47.5, y: w.grid.floorUnder(47.5, 47.5, HEIGHT), sparedUntil: 0, gender: 'female' as const, look: lookOf('p'), health: 41, coins: 7 })
   p.pack[3] = newStack('bat', 0)
   const was = structuredClone({ at: [p.x, p.y, p.z], health: p.health, coins: p.coins, pack: p.pack, life: p.life })
   const again = w.join('p', 'p', null, true)

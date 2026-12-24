@@ -448,7 +448,7 @@ describe('stamina worn down', () => {
     expect(canRun(s)).toBe(true)
     expect(s.left).toBeGreaterThan(10)
   })
-  test('food gives back no more than there can be', () => {
+  test('food may be had with nothing lacking, and gives back no more than there can be', () => {
     const s = { left: 10, most: 40, isTired: true }
     addStamina(s, 90)
     expect(s).toEqual({ left: 40, most: 40, isTired: false })
@@ -457,7 +457,11 @@ describe('stamina worn down', () => {
     p.pack[0] = newStack('chips', NOW)
     w.time += 5
     w.hear('a', { t: 'use', slot: 0 })
-    expect(w.drain().each.some((e) => e.msg.t === 'no')).toBe(true)
+    expect(w.drain().each.some((e) => e.msg.t === 'no')).toBe(false)
+    for (let i = 0; i < 60; i++) w.tick(0.1)
+    expect(p.pack[0]).toBeNull()
+    expect(p.stamina.left).toBeLessThanOrEqual(p.stamina.most)
+    expect(p.stamina.most).toBeCloseTo(40)
   })
   test('at home it comes back faster, and walking costs a little', () => {
     const { w, p } = make()

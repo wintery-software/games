@@ -245,7 +245,7 @@ export class OpeningScene {
     const off = set ? SETS_AT[set] : { x: 0, z: 0 }
     const person = PEOPLE[key][i]
     if (person) {
-      const p = stage.person(`opening-${key}-${i}`, person.worn, person.gender)
+      const p = stage.person(`opening-${key}-${i}`, person.worn, { gender: person.gender })
       if (person.holds) stage.hold(p, person.holds)
       return new Actor(p, person, off, p.userData.motion)
     }

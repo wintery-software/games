@@ -11,7 +11,8 @@ import { CAR_HEALTH, paneOf, PANES, SEAT, type CarHarm } from './carHarm'
 import { CarMaker, type Corner } from './carShapes'
 import { BODIES, isTaxi, TAXI } from './cars'
 import type { Wheels } from './carWheels'
-import { Builder, car, genderOf, tonesOf } from './model'
+import { genderOf, lookOf, tonesOf, type As } from './look'
+import { Builder, car } from './model'
 import { wreck, type Harm } from './wreckModel'
 
 /** `lamps`: before and behind, lit by night; `brakes`: lit as it slows; `glass`: windows one sees through; `wheels`: those that roll (carWheels.ts). */
@@ -113,8 +114,10 @@ function harmOf(id: number, h: CarHarm): Harm {
 }
 
 /** Whoever drives it, at the wheel; or dead, down on it. */
-function sit(b: Builder, id: string, isDead: boolean, gender = genderOf(id)) {
-  const [hair, cloth, , skin] = tonesOf(id)
+function sit(b: Builder, id: string, isDead: boolean, as: As) {
+  const gender = as.gender ?? genderOf(id)
+  const look = as.look ?? lookOf(id, gender)
+  const { hair, cloth, skin } = tonesOf(look)
   const lean = isDead ? 0.75 : -0.12
   b.in(SEAT.across, 0, SEAT.along - 0.12, 0, () => {
     const at = (up: number) => [0.42 + Math.cos(lean) * up, Math.sin(lean) * up] as const
@@ -122,9 +125,9 @@ function sit(b: Builder, id: string, isDead: boolean, gender = genderOf(id)) {
     const [headY, headZ] = at(0.72)
     const isWoman = gender === 'female'
     b.part('box', cloth, 0, chestY + 0.1, chestZ, isWoman ? 0.36 : 0.42, 0.56, 0.24, lean)
-    b.part('box', skin, 0, headY, headZ, 0.24, 0.26, 0.24, lean)
+    b.part('box', skin.face, 0, headY, headZ, 0.24, 0.26, 0.24, lean)
     b.part('box', hair, 0, headY + 0.1, headZ - 0.03, 0.27, 0.14, 0.27, lean)
-    if (isWoman) b.part('box', hair, 0, headY - 0.04, headZ - 0.13, 0.29, 0.36, 0.1, lean)
+    if (look.cut !== 'short') b.part('box', hair, 0, headY - 0.04, headZ - 0.13, 0.29, 0.36, 0.1, lean)
     for (const s of [-1, 1]) b.beam([s * 0.24, chestY + 0.22, chestZ], [s * (isDead ? 0.3 : 0.15), isDead ? 0.62 : 0.9, isDead ? 0.5 : 0.56], 0.1, cloth)
   })
   b.part('tube', '#1b1d1f', SEAT.across, 0.9, SEAT.along + 0.42, 0.17, 0.03, 0.17, 1.15)
@@ -140,7 +143,7 @@ function build(look: number, id = 0, harm: CarHarm | null = null): CarParts {
   const wheels: WheelsTo = { b: new Builder(1), each: [] }
   if (h) wreck(body, kind, h, glass, wheels)
   else car(body, kind, wheels)
-  if (harm && harm.driver !== 'out' && harm.driver !== 'machine' && !harm.isWreck) sit(body, harm.who ?? `driver ${id}`, harm.driver === 'dead', harm.gender)
+  if (harm && harm.driver !== 'out' && harm.driver !== 'machine' && !harm.isWreck) sit(body, harm.who ?? `driver ${id}`, harm.driver === 'dead', harm)
   if (kind === TAXI) sensors(body, ...design.loadAt, !!harm?.isWreck)
   else if (!harm?.isWreck && !isTaxi(kind)) load(body, Math.floor(look / BODIES), ...design.loadAt)
   if (!harm?.isWreck) carLamps(design, h ?? {}, !!glass, lamps, brakes, isTaxi(kind) ? body : null)
