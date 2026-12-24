@@ -64,12 +64,14 @@ function lowWall(b: Builder, s: Stretch) {
   // (Its ends, and its corners, closed.)
   for (const [k, isHere] of [[0, s.isFirst || s.mitre[0]], [1, s.isLast]] as const) if (isHere) b.box(0.34, 0.92 + DOWN, 0.34, CONCRETE_PALE, x(k), y(k) - DOWN, 0, 0, 0)
 }
-/** Round the alliance's camp: closed as high as the chest, bars over that, and wire on arms that lean out. */
+/** So high it is closed: under where a gun is held (shot.ts `MUZZLE_H`). */
+const CLOSED_H = 1.1
+/** Round the alliance's camp: closed as high as the waist, bars over that, that its guards shoot between, and wire on arms that lean out. */
 function campFence(b: Builder, s: Stretch) {
   posts(b, s, 0.12, 2.4, STEEL_DARK)
-  sheet(b, s, -DOWN, 1.3, 0.05, SHEET)
-  for (const y of [1.3, 2.3]) bar(b, s, y, 0.07, STEEL)
-  pickets(b, s, 0.5, 1.3, 2.3, 0.045, STEEL)
+  sheet(b, s, -DOWN, CLOSED_H, 0.05, SHEET)
+  for (const y of [CLOSED_H, 2.3]) bar(b, s, y, 0.07, STEEL)
+  pickets(b, s, 0.5, CLOSED_H, 2.3, 0.045, STEEL)
   const [out, up] = [0.4, 0.42]
   const { x, y } = along(s)
   const [left, right] = [x(0) - out * s.mitre[0], x(1) + out * s.mitre[1]]
@@ -84,23 +86,23 @@ function parkFence(b: Builder, s: Stretch) {
   pickets(b, s, 0.4, 0.1, 1.85, 0.05, STEEL_DARK)
 }
 
-/** About how long a stretch of each is, how thick it is to whoever comes against it, how high, and how it is drawn. */
+/** About how long a stretch of each is, how thick it is to whoever comes against it, how high, from how high it is bars alone, and how it is drawn. */
 const FENCES = {
-  railing: { l: 2.4, d: 0.14, h: 1.9, draw: railing },
-  lowWall: { l: 4, d: 0.3, h: 0.9, draw: lowWall },
-  campFence: { l: 3.2, d: 0.2, h: 2.75, draw: campFence },
-  parkFence: { l: 3.2, d: 0.16, h: 1.9, draw: parkFence },
-} as const satisfies Record<string, { l: number; d: number; h: number; draw: (b: Builder, s: Stretch) => void }>
+  railing: { l: 2.4, d: 0.14, h: 1.9, bars: 0, draw: railing },
+  lowWall: { l: 4, d: 0.3, h: 0.9, bars: undefined, draw: lowWall },
+  campFence: { l: 3.2, d: 0.2, h: 2.75, bars: CLOSED_H, draw: campFence },
+  parkFence: { l: 3.2, d: 0.16, h: 1.9, bars: 0, draw: parkFence },
+} as const satisfies Record<string, { l: number; d: number; h: number; bars: number | undefined; draw: (b: Builder, s: Stretch) => void }>
 export type FenceKind = keyof typeof FENCES
 export const stretchOf = (kind: FenceKind) => FENCES[kind].l
 export const drawStretch = (b: Builder, kind: FenceKind, s: Stretch) => FENCES[kind].draw(b, s)
-/** What of a stretch is in the way, piece by piece where the ground slopes: about where along it, half as thick again at its ends as it is long, so that no corner is open; how deep; and from how low to how high. */
+/** What of a stretch is in the way, piece by piece where the ground slopes: about where along it, half as thick again at its ends as it is long, so that no corner is open; how deep; from how low to how high, and from where up it is bars. */
 export function solidsOfStretch(kind: FenceKind, { l, rise: [a, b] }: Stretch) {
-  const { d, h } = FENCES[kind]
+  const { d, h, bars } = FENCES[kind]
   const n = Math.max(1, Math.ceil(Math.abs(b - a) / LEVEL))
   return Array.from({ length: n }, (_, i) => {
     const [p, q] = [a + ((b - a) * i) / n, a + ((b - a) * (i + 1)) / n]
     const y = Math.min(p, q) - DOWN
-    return { x: ((i + 0.5) / n - 0.5) * l, w: l / n + d, d, y, h: Math.max(p, q) + h - y }
+    return { x: ((i + 0.5) / n - 0.5) * l, w: l / n + d, d, y, h: Math.max(p, q) + h - y, bars: bars === undefined ? undefined : bars ? Math.max(p, q) + bars : y }
   })
 }

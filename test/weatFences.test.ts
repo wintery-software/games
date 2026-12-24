@@ -13,7 +13,8 @@ import { chunkOf, CHUNK, Grid, HEIGHT } from '@/weat/grid'
 import type { Stand } from '@/weat/ruin'
 import { Sandbox } from '@/weat/sandbox'
 import { survivorsLand } from '@/weat/shut'
-import { solidsOf } from '@/weat/solids'
+import { MUZZLE_H } from '@/weat/shot'
+import { metAt, solidsOf } from '@/weat/solids'
 import { isBlockedAt } from '@/weat/walk'
 import { wholeLand } from './weatWholeLand'
 
@@ -111,3 +112,14 @@ test('a robot goes round the end of one to whoever is behind it, and strikes no 
   expect(south).toBeGreaterThan(107)
   expect(harmedAt).toBeGreaterThan(3)
 }, 60_000)
+
+test('one sees and shoots between its bars, and no wall lets either through', () => {
+  for (const s of stretches.filter((_, i) => i % 7 === 0)) {
+    const [nx, nz] = [Math.sin(s.turn), Math.cos(s.turn)]
+    const [low, high] = [Math.min(...s.stretch.rise), Math.max(...s.stretch.rise)]
+    const across = (up: number) => solidsOf(land).at(Math.floor(s.x), Math.floor(s.z)).filter((o) => Math.hypot(o.x - s.x, o.z - s.z) < s.stretch.l && Math.abs(Math.sin(Math.atan2(o.sin, o.cos) + s.turn)) < 1e-3).map((o) => metAt(o, { x: s.x - nx, y: s.y + up, z: s.z - nz, dx: nx, dz: nz, rise: 0 })).some((far) => far < 2)
+    if (s.kind === 'lowWall') expect(across(low + 0.5), `${s.x} ${s.z}`).toBe(true)
+    else expect(across(high + MUZZLE_H), `${s.kind} ${s.x} ${s.z}`).toBe(false)
+    if (s.kind === 'campFence') expect(across(low + 0.5), `${s.x} ${s.z}`).toBe(true)
+  }
+})

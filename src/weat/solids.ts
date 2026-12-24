@@ -7,8 +7,8 @@ import type { Land } from './land'
 import type { Stand } from './ruin'
 import { isSpill, lookOfStand } from './ruinModel'
 
-/** From its foot `y` to its `top`, about its middle: `w` and `d`, half of it along its turn (cos, sin) and across; gone with the cell `under` it. `isWire`: one walks into it, and stands on nothing there. */
-export type Solid = { x: number; z: number; y: number; top: number; cos: number; sin: number; w: number; d: number; under: readonly [x: number, y: number, z: number]; isWire?: true }
+/** From its foot `y` to its `top`, about its middle: `w` and `d`, half of it along its turn (cos, sin) and across; gone with the cell `under` it. `isWire`: one walks into it, and stands on nothing there. `bars`: from so high it is bars alone, that a look and a shot go between. */
+export type Solid = { x: number; z: number; y: number; top: number; cos: number; sin: number; w: number; d: number; under: readonly [x: number, y: number, z: number]; isWire?: true; bars?: number }
 export type Solids = { /** All that reaches over the cell of (x, z). */ at: (x: number, z: number) => readonly Solid[]; /** The walls of a square as they are drawn, seen from above. */ walls: (c: number) => readonly Wall[] }
 /** A piece of a wall as it is drawn (fine.ts), its cells on both sides of it: from one end to the other, and from its foot to its top. */
 export type Wall = { ax: number; az: number; bx: number; bz: number; y: number; top: number }
@@ -27,7 +27,7 @@ const TOWER_FULL = [0, Math.PI / 4].map((turn) => solidOf(TOWER.x, TOWER.z, TOWE
 const solidsOfStand = (s: Stand): Solid[] => {
   const [sin, cos] = [Math.sin(s.turn), Math.cos(s.turn)]
   if (s.stretch) {
-    return solidsOfStretch(s.kind, s.stretch).map(({ x, w, d, y, h }) => solidOf(s.x + x * cos, s.z - x * sin, s.y + y, w, d, h, -s.turn, s.under))
+    return solidsOfStretch(s.kind, s.stretch).map(({ x, w, d, y, h, bars }) => ({ ...solidOf(s.x + x * cos, s.z - x * sin, s.y + y, w, d, h, -s.turn, s.under), ...(bars !== undefined && { bars: s.y + bars }) }))
   }
   if (isSpill(s.kind)) return []
   const { solids = [], isWire } = lookOfStand(s.kind)
@@ -51,13 +51,13 @@ export function meets(s: Solid, x0: number, z0: number, x1: number, z1: number) 
   )
 }
 
-/** How far along a line it comes to that, from outside; Infinity: it goes by, or over. */
+/** How far along a line it comes to that, from outside; Infinity: it goes by, over, or between its bars. */
 export function metAt(s: Solid, { x, y, z, dx, dz, rise }: Line) {
   let [into, out] = [-Infinity, Infinity]
   for (const [at, v, from, to] of [
     [(x - s.x) * s.cos + (z - s.z) * s.sin, dx * s.cos + dz * s.sin, -s.w, s.w],
     [(z - s.z) * s.cos - (x - s.x) * s.sin, dz * s.cos - dx * s.sin, -s.d, s.d],
-    [y, rise, s.y, s.top],
+    [y, rise, s.y, s.bars ?? s.top],
   ]) {
     if (Math.abs(v) < 1e-9) {
       if (at < from || at > to) return Infinity
