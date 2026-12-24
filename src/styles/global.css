@@ -323,12 +323,17 @@ html {
   border-radius: 999px;
   background: rgb(148 163 184 / 0.18);
 }
-/* Under a logo, as the game's own loading bar, whose place it holds (WeatLoading.tsx). */
-[data-has-logo] .boot-track {
-  height: 6px;
-  border-radius: 0;
-  background: var(--secondary);
-  box-shadow: 0 -2px var(--pixel-line), 0 2px var(--pixel-line), -2px 0 var(--pixel-line), 2px 0 var(--pixel-line);
+/* A game's own logo in place of the icon and the bar: dark, breathing until the game's loading screen fills it (WeatLoading.tsx). */
+.boot-logo {
+  opacity: 0.25;
+}
+.boot .boot-logo {
+  animation: boot-breathe 0.9s ease-in-out infinite alternate;
+}
+@keyframes boot-breathe {
+  to {
+    opacity: 0.4;
+  }
 }
 .boot-bar {
   position: absolute;
@@ -584,6 +589,7 @@ html {
   .ring-ping,
   .float-name,
   .boot-bar,
+  .boot .boot-logo,
   .flow,
   ::view-transition-old(root),
   ::view-transition-new(root),

@@ -21,10 +21,10 @@ export default {
     },
     items: {
       title: 'Items',
-      keys: 'Press [1] to [9] to take an item in hand\nPress again to put it away\n[Left Click] to use it\n[Right Click] to cancel while using it\n[G] to drop it',
+      keys: 'Press [1] to [9] to take an item in hand\nPress again to put it away\n[Left Click] to use it\n[Right Click] an item to use it without taking it in hand\n[Right Click] to cancel while using it\n[G] to drop it',
       touch: 'Tap the hotbar to take an item in hand\nTap again to put it away\nTap the attack button to use it\nTap Cancel to stop using it',
       sideways: 'Tap the item in hand to open the hotbar and choose\nChoose it again to put it away\nTap the attack button to use it\nTap Cancel to stop using it',
-      keysHeld: 'Press [1] to [9] to take an item in hand\nPress again to put it away\nHold [Left Click] to use it\n[G] to drop it',
+      keysHeld: 'Press [1] to [9] to take an item in hand\nPress again to put it away\nHold [Left Click] to use it\nHold [Right Click] on an item to use it without taking it in hand\n[G] to drop it',
       touchHeld: 'Tap the hotbar to take an item in hand\nTap again to put it away\nHold the attack button to use it',
       sidewaysHeld: 'Tap the item in hand to open the hotbar and choose\nChoose it again to put it away\nHold the attack button to use it',
     },
@@ -35,7 +35,7 @@ export default {
     },
     pack: {
       title: 'Backpack',
-      keys: 'Press [B] to open the backpack\nDrag an item to move it, or out of the backpack to drop it\nPress [Ctrl] + [1] to [9] to put the item under the pointer in the hotbar\nHold [Ctrl] or [Shift] and click to select several items\nPress [F] to use, [G] to drop\nPress [C] for your character, [J] for the journal, [K] for the codex\nPress [Esc] for the menu',
+      keys: 'Press [B] to open the backpack\nDrag an item to move it, or out of the backpack to drop it\nPress [Ctrl] + [1] to [9] to put the item under the pointer in the hotbar\nHold [Ctrl] or [Shift] and click to select several items\nPress [F] or [Right Click] to use, [G] to drop\nPress [C] for your character, [J] for the journal, [K] for the codex\nPress [Esc] for the menu',
       touch: 'Tap the backpack icon at the bottom right to open it\nDrag an item to move it, or out of the backpack to drop it\nYour character is to its left, the journal, codex and menu to its right',
     },
     indoors: {
