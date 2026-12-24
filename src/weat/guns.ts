@@ -75,8 +75,8 @@ export const GUNS = {
 export type GunKind = keyof typeof GUNS
 /** How fast the real one's bullet leaves its muzzle (m/s), with the round it is most sold with: how fast it is seen to go. */
 export const MUZZLE_V: Record<GunKind, number> = {
-  rimfireRifle: 375, pistol: 365, p320: 360, pdp: 355, glock18: 375, staccato: 370, mp5: 400, vector: 280, m1911: 255, revolver: 435, shotgun: 400,
-  ar15: 960, ddm4: 950, mcx: 310, ak47: 715, sks: 735, huntingRifle: 820, t3x: 810, sr25: 785, m14: 850, svd: 830, axmc: 880, m82: 850, garand: 850, mosin: 865, kar98k: 760,
+  rimfireRifle: 375, pistol: 365, p320: 360, pdp: 355, glock18: 375, staccato: 370, mp5: 400, vector: 280, revolver: 435, shotgun: 400,
+  ar15: 960, ddm4: 950, mcx: 310, ak47: 715, huntingRifle: 820, t3x: 810, sr25: 785, m14: 850, svd: 830, axmc: 880, m82: 850, garand: 850,
 }
 
 /** A bullet does far more than any blow (the user, 2026-12-23): the weakest as much as a good blade, a rifle's several times that. A player, who has no more health than ever, and a car, which stands much, take so much of it. */
