@@ -100,6 +100,8 @@ type Host = {
   tell: (news: News) => void
   /** One blows up there. */
   blow: (x: number, y: number, z: number, by: string | null) => void
+  /** What a taxi of the machines leaves as it is destroyed. */
+  leaves: (at: { x: number; y: number; z: number }) => void
   /** Its driver gets out, to run from someone or to fight them. */
   out: (c: Car, mood: 'flees' | 'fights', by: string | null) => void
 }
@@ -967,6 +969,8 @@ export class Traffic {
     if (c.look === TAXI) this.hush(c, QUIET_S.destroyed)
     this.harmed.set(c, { x: c.x, y: c.y + 0.5, z: c.z })
     this.host.blow(c.x, c.y + 0.5, c.z, c.litBy)
+    // (Of a machine a player has destroyed there are parts left, beside it.)
+    if (c.look === TAXI && c.litBy) this.host.leaves({ ...inCar(c, 0, sizeOf(c.look).w / 2 + 0.7), y: c.y })
   }
   /** The first car a shot from there comes to, going (x, z) and up by `rise` for each metre: how far, and what it does to it. */
   inWay(from: { x: number; y: number; z: number }, x: number, z: number, rise: number, range: number) {
