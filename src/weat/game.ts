@@ -415,6 +415,7 @@ export class World {
       eyes: () => [...this.players.values()].flatMap((p) => { const at = this.eyeOf(p); return at ? { ...at, livedS: p.life.s } : [] }),
       // (Not where it is safe, nor just up again; nor one's own team.)
       foes: (by) => this.foesIn(by) ?? this.everyone().filter((p) => p.id !== by && !this.isKept(p) && !this.teams.isMate(by, p.id) && p.drives === null && !isProof(p.effects) && !isGuarded(p) && !this.indoors.planFor(p)?.isSafe),
+      weaponOf: (id) => this.weaponOf(this.someone(id)),
       strike: (id, by, damage, push, is) => this.struck(this.someone(id)!, this.someone(by)!, damage, push, is),
       car: (from, x, z, rise, range) => this.traffic.inWay(from, x, z, rise, range),
       // (What they wear takes off some of it.)
@@ -435,11 +436,11 @@ export class World {
       knock: (z, damage, push, downS, by) => (this.runsInto(by), this.horde.knock(z, damage, push, downS, by)),
       shove: (z, dx, dz) => this.horde.shove(z, dx, dz),
       ram: (id, damage, push, downS, by) => (this.runsInto(by), this.ram(this.someone(id)!, this.isOwnMate(id, by) ? 0 : damage, push, downS, { what: 'car', by: this.nameOf(by) })),
-      hurt: (id, damage, by) => { const p = this.someone(id); if (p && !this.isOwnMate(id, by)) this.hurt(p, damage, { what: by ? 'player' : 'car', by: this.nameOf(by) }) },
+      hurt: (id, damage, by, what) => { const p = this.someone(id); if (p && !this.isOwnMate(id, by)) this.hurt(p, damage, { what, by: this.nameOf(by), ...(what === 'player' && { gear: this.weaponOf(this.someone(by!)) }) }) },
       alight: (id) => this.alight(this.players.get(id)!),
       pin: (who, car, s) => ('kind' in who ? (this.horde.all.has(who.id) && this.horde.pin(who, car, s), true) : this.pin(who.id, car, s)),
       drag: (who, to, facing, damage, by) => ('kind' in who ? this.horde.drag(who, to, facing, damage, by) : this.drag(who.id, to, this.isOwnMate(who.id, by) ? 0 : damage, by)),
-      blow: (x, y, z, by) => this.blast(x, y, z, CAR_BLAST_R, by, { what: 'carBlast', by: null }, { force: CAR_BLAST_FORCE }),
+      blow: (x, y, z, by) => this.blast(x, y, z, CAR_BLAST_R, by, { what: 'carBlast', by: this.nameOf(by) }, { force: CAR_BLAST_FORCE }),
       // (Parts, as a robot that carries nothing else.)
       leaves: (taxi, { x, y, z }, by) => { const p = this.players.get(by); this.learn(p, TAXI_XP); if (p) this.met(p, [`robot:${taxi}`]); const zone = zoneAt(x, z); for (const stack of dropsOf('charger', this.now(), rnd, zone ? this.levelIn(zone) : 1)) this.lay(stack, x, y, z) },
       out: (c, mood, by) => this.getOut(c, mood, by),
@@ -1527,9 +1528,13 @@ export class World {
     p.budget = Math.min(BUDGET_MAX * p.pace, p.budget + Math.hypot(push.x, push.z))
     this.news.push({ t: 'thrown', id: p.id, x: round(push.x * BLOW_V), z: round(push.z * BLOW_V), isLow: true })
     this.folk.struck(p.id, by.id, { x: push.x * BLOW_V, z: push.z * BLOW_V })
-    const held = by.pack[by.hand]?.kind ?? null
     if (!p.isFolk && gunAt(by.pack, by.hand)) damage *= SHOT.onPlayers
-    this.blow(p, damage, { what: 'player', by: { id: by.id, name: by.name }, gear: isFists(held) ? undefined : held! }, is)
+    this.blow(p, damage, { what: 'player', by: { id: by.id, name: by.name }, gear: this.weaponOf(by) }, is)
+  }
+  /** What they have in hand to strike with; none: their fists. */
+  private weaponOf(p: Here | undefined): GearKind | undefined {
+    const held = p?.pack[p.hand]?.kind
+    return held && !isFists(held) ? held : undefined
   }
   private isStaggering = (p: Here) => this.time < (p.staggersUntil ?? 0)
   private swing(p: Here, facing: number) {
@@ -2114,7 +2119,7 @@ export class World {
     this.ownNew(p)
     p.isMoved = true
     if (p.health > 0) return this.maim(p, damage, cause)
-    this.news.push({ t: 'died', id: p.id, ...at, cause })
+    this.news.push({ t: 'died', id: p.id, ...at, cause: is ? { ...cause, is } : cause })
     this.letGo(p.id)
     this.freeing.delete(p.id)
     const by = cause.by && cause.by.id !== p.id && this.players.get(cause.by.id)
@@ -2323,8 +2328,8 @@ export class World {
       if (k > BLAST_DOWN && !p.isSafe && !p.inside && !p.passing && this.time >= p.sparedUntil) this.ram(p, BLAST.people * k, { x: ((p.x - x) / far) * BLAST_V * k, z: ((p.z - z) / far) * BLAST_V * k }, 1.4 + k, cause)
       else this.hurt(p, BLAST.people * k, cause)
     }
-    this.horde.blast(x, y, z, r, o.force ?? 1, by)
-    this.traffic.blast(x, y, z, r, o.force ?? 1, by)
+    this.horde.blast(x, y, z, r, o.force ?? 1, by, { what: cause.what })
+    this.traffic.blast(x, y, z, r, o.force ?? 1, by, cause.what)
     for (const s of this.sheep) if (!s.backAt && Math.hypot(s.x - x, s.y + 0.4 - y, s.z - z) < r * 0.9) this.killSheep(s)
     for (const t of [...this.tablets.values()]) {
       if (!t.body || t.id === o.spares) continue
