@@ -134,8 +134,8 @@ export const WAYS: Record<Sound, SoundWay> = {
     'robot-alert': { file: 'robots/alert', gain: 0.28, heard: 20, rank: MUST },
     // (Each kind but the one like a man has beeps of its own.)
     ...each('alert', ['hound', 'courier', 'patrol', 'riot', 'demolisher', 'charger'], (kind) => ({ file: `robots/alert-${kind}`, gain: 0.22, heard: 20, rank: MUST, isBright: true })),
-    // (The guns on the wall round the land: heard from as far as they fire.)
-    'alert-sentry': { file: 'robots/alert-sentry', gain: 0.3, heard: 60, rank: MUST, isBright: true },
+    // (The guns on the wall round the land: heard from about as far as they fire.)
+    'alert-sentry': { file: 'robots/alert-sentry', gain: 0.28, heard: 50, rank: MUST, isBright: true },
     'robot-attack': { file: 'robots/attack', gain: 0.28, heard: 14, rank: MUST },
     'robot-hurt': { file: 'robots/hurt', gain: 0.24, heard: 16 },
     'robot-death': { file: 'robots/death', gain: 0.4, heard: 22 },

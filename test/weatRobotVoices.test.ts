@@ -45,12 +45,10 @@ describe('robots', () => {
     for (const of of alarms) expect(of).toHaveLength(1)
     expect(new Set(alarms.flat()).size).toBe(ROBOT_KINDS.length)
   })
-  test('with a gun on the wall are heard once each time they take aim', () => {
-    const { voices, of } = heard('sentry', { s: 1 })
-    const gun = { id: 1, kind: 'sentry', x: 0, y: 0, z: 0 } as const
-    voices.pass(DT, EAR)
-    voices.blow('aim', gun, 0.8)
-    voices.turn({ ...gun, v: 0, stride: 0, isAfter: true }, DT)
+  test('warn once as a gun of the wall takes aim, however long it is after someone', () => {
+    const { voices, of } = heard('sentry', { s: 0.1 })
+    voices.blow('aim', { id: 1, kind: 'sentry', x: 6, y: 0, z: 0 }, 1.2)
+    for (let at = 0; at < 1.2; at += DT) voices.pass(DT, EAR), voices.turn({ id: 1, kind: 'sentry', x: 6, y: 0, z: 0, v: 0, stride: 0, isAfter: true }, DT)
     expect(of('alert-sentry')).toHaveLength(1)
   })
   test('with a siren order to stop first, then wail from afar and yelp close by, for as long as it is on', () => {
