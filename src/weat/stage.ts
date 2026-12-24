@@ -8,6 +8,7 @@
 
 import * as T from 'three'
 
+import { devScene } from '@/shared/devFps'
 import type { Shadows, Sharpness } from '@/shared/settings'
 import type { PictureQuality } from './autoPicture'
 import { carParts, harmedParts, isCarPart, seenHarm } from './carModel'
@@ -1670,12 +1671,15 @@ export class Stage {
   isDrawn(c: number) {
     return this.chunks.has(c)
   }
+  /** Takes back what the picture tells the dev readout. */
+  private untold = devScene(() => ({ triangles: this.triangles, calls: this.gl.info.render.calls, chunks: this.chunks.size }))
   /** For the dev panel: what the picture takes. */
   get load() {
     return { triangles: this.triangles, calls: this.gl.info.render.calls, squares: this.chunks.size }
   }
 
   end() {
+    this.untold()
     this.untune()
     this.sky.end()
     this.scene.traverse((o) => {
