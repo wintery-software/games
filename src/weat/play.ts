@@ -1601,7 +1601,11 @@ export class Play {
     else if (n.t === 'knocked') this.knocked(n)
     else if (n.t === 'under') this.caught(n)
     else if (n.t === 'thrown') {
-      if (n.id === this.me?.id) (this.thrown = { x: n.x, z: n.z }), n.isLow || Object.assign(this.me, { vy: THROWN_UP_V, isGrounded: false }), (this.errand = null)
+      if (n.id === this.me?.id) {
+        this.thrown = { x: n.x, z: n.z }
+        // (Only pushed, they go on to where they were going, as one does who walks by hand: `shoved`.)
+        if (!n.isLow) Object.assign(this.me, { vy: THROWN_UP_V, isGrounded: false }), (this.errand = null)
+      }
     }
     else if (n.t === 'died') this.died(n)
     else if (n.t === 'rose') {
@@ -2159,11 +2163,15 @@ export class Play {
     if (this.rouse() && Object.values(GET_UP).includes(doing)) return
     this.setMenu(null)
     if (!this.me || this.fallen || this.isAway) return
-    const isHere = this.isAtHand(thing)
-    if (isHere && !this.spot) return this.doNow(thing, doing)
-    const door = this.doorOf(thing)
-    const way = isHere ? [] : door ? [beforeOf(door)] : this.room && wayToThing(this.room.plan, this.room.slot, this.me, thing)
+    if (this.isAtHand(thing) && !this.spot) return this.doNow(thing, doing)
+    const way = this.wayToUse(thing)
     if (way) this.errand = { thing, doing, way, stuckS: 0 }
+  }
+  /** The points to walk to, to use a thing. */
+  private wayToUse(thing: Fixture) {
+    if (this.isAtHand(thing)) return []
+    const door = this.doorOf(thing)
+    return door ? [beforeOf(door)] : this.room && wayToThing(this.room.plan, this.room.slot, this.me!, thing)
   }
   private isAtHand = (thing: Fixture) => this.near?.id === thing.id || (!!this.room && isInReach(this.room.plan, this.room.slot, this.me!, thing))
   /** Of what the work moves, and not theirs to touch now: it only stands there (work.ts). */
@@ -4859,7 +4867,10 @@ export class Play {
     if (thrown.x || thrown.z) {
       go(thrown.x * dt, thrown.z * dt)
       const left = Math.exp(-dt * THROWN_K)
-      this.thrown = Math.hypot(thrown.x, thrown.z) < 0.3 ? { x: 0, z: 0 } : { x: thrown.x * left, z: thrown.z * left }
+      const isOver = Math.hypot(thrown.x, thrown.z) < 0.3
+      this.thrown = isOver ? { x: 0, z: 0 } : { x: thrown.x * left, z: thrown.z * left }
+      // (Beside their way now, there may be something between.)
+      if (isOver && this.errand && 'thing' in this.errand) Object.assign(this.errand, { way: this.wayToUse(this.errand.thing) ?? [], stuckS: 0 })
     }
     // (It goes over one who lies there.)
     if (this.isFloored || this.fallen) return
