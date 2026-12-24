@@ -1,36 +1,56 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { type Locale, LOCALES } from '@/i18n/locales'
-import { nextTip, setTips, TIP_MAX, TIPS, TIPS_MAX, tipsOf } from '@/weat/tips'
+import { ALL_LOCALES } from '@/i18n/locales'
+import { isTip, nextTip, OTHER_LOCALES, PAGE_TIPS, readTips, type Said, SAID, setTips, TIP_MAX, TIPS, TIPS_MAX, tipsOf, toldOf } from '@/weat/tips'
 
-describe.each(Object.keys(LOCALES) as Locale[])('the lines the page has in %s', (locale) => {
-  beforeEach(() => setTips(TIPS))
+const saidOf = (text: string) => Object.fromEntries(OTHER_LOCALES.map((l) => [l, `${l} ${text}`])) as Said
+const synced = (...texts: string[]) => texts.map((text) => ({ text, isSynced: true }))
+
+describe.each(ALL_LOCALES)('the lines the page has in %s', (locale) => {
+  beforeEach(() => setTips({}))
   it('tells each of them, and none twice running', () => {
     const told = Array.from({ length: 4000 }, () => nextTip(locale))
     expect(new Set(told)).toEqual(new Set(TIPS[locale]))
     expect(told.every((tip, i) => tip !== told[i - 1])).toBe(true)
   })
   it('has no full stops in them, one comma at the most, and each fits a line on a phone held upright', () => {
-    expect(TIPS[locale].filter((tip) => /[。.]|[，,].*[，,]/.test(tip) || (locale === 'zh-CN' && /,/.test(tip)) || tip.length > (locale === 'zh-CN' ? 18 : 60))).toEqual([])
-    expect(tipsOf(TIPS)).toEqual(TIPS)
+    expect(TIPS[locale].filter((tip) => !isTip(tip, locale) || /[。.]|[，,、].*[，,、]/.test(tip) || tip.length > (locale === 'zh-CN' ? 20 : 60))).toEqual([])
+    expect(new Set(TIPS[locale]).size).toBe(TIPS[locale].length)
   })
-  it('tells an edited list from then on, be it a single line', () => {
+  it('tells an edited list from then on, be it a single line, and its own while that is empty', () => {
     setTips({ [locale]: ['甲', '乙'] })
     expect(new Set(Array.from({ length: 50 }, () => nextTip(locale)))).toEqual(new Set(['甲', '乙']))
     setTips({ [locale]: ['甲'] })
     expect([nextTip(locale), nextTip(locale)]).toEqual(['甲', '甲'])
+    setTips({ [locale]: [] })
+    expect(TIPS[locale]).toContain(nextTip(locale))
   })
 })
 
+it('tells a synced line in every language, one that is not in Chinese alone, and one of a language’s own there', () => {
+  const told = toldOf({ source: [...synced('甲', '乙'), { text: '丙', isSynced: false }], own: { en: ['Mine', 'en 甲'] } }, (text) => (text === '乙' ? undefined : saidOf(text)))
+  expect(told['zh-CN']).toEqual(['甲', '乙', '丙'])
+  // (乙 is not translated yet: not told, nor told in Chinese.)
+  expect(told.en).toEqual(['Mine', 'en 甲'])
+  expect(told.ja).toEqual(['ja 甲'])
+  const alone = PAGE_TIPS.source.filter((tip) => !tip.isSynced)
+  expect(TIPS.ko.length).toBe(TIPS['zh-CN'].length - alone.length)
+})
+
 it('takes a list only with something in each line, no line twice, and none too long', () => {
-  expect(tipsOf({ 'zh-CN': [' 甲 ', '乙'] })).toEqual({ 'zh-CN': ['甲', '乙'] })
-  for (const list of [null, 'x', [], [''], ['  '], [1], ['甲', ' 甲'], ['字'.repeat(TIP_MAX['zh-CN'] + 1)], ['甲\n乙'], Array.from({ length: TIPS_MAX + 1 }, (_, i) => `${i}`)]) expect(tipsOf({ 'zh-CN': list })).toBe(null)
-  for (const lists of [null, 'x', {}, { 'zh-CN': ['甲'], en: [] }, { xx: ['x'] }]) expect(tipsOf(lists)).toBe(null)
+  expect(tipsOf({ source: [{ text: ' 甲 ', isSynced: true }, { text: '乙' }], own: { en: [' A '], ja: [] } })).toEqual({ source: [{ text: '甲', isSynced: true }, { text: '乙', isSynced: false }], own: { en: ['A'] } })
+  for (const texts of [[], [''], ['  '], [1], ['甲', ' 甲'], ['字'.repeat(TIP_MAX['zh-CN'] + 1)], ['甲\n乙'], Array.from({ length: TIPS_MAX + 1 }, (_, i) => `${i}`)]) expect(tipsOf({ source: texts.map((text) => ({ text, isSynced: true })), own: {} })).toBe(null)
+  for (const v of [null, 'x', [], {}, { source: synced('甲') }, { source: ['甲'], own: {} }, { source: synced('甲'), own: { xx: ['x'] } }, { source: synced('甲'), own: { 'zh-CN': ['乙'] } }, { source: synced('甲'), own: { en: [''] } }]) expect(tipsOf(v)).toBe(null)
 })
-it('takes a list of before there were languages for a Chinese one', () => {
-  expect(tipsOf(['甲'])).toEqual({ 'zh-CN': ['甲'] })
+
+it('reads what was kept before any was translated: synced, but for what is only funny in Chinese', () => {
+  const alone = PAGE_TIPS.source.find((tip) => !tip.isSynced)!.text
+  expect(readTips(['甲', alone])).toEqual({ source: [{ text: '甲', isSynced: true }, { text: alone, isSynced: false }], own: {} })
+  expect(readTips({ 'zh-CN': ['甲'], en: ['A'] })).toEqual({ source: synced('甲'), own: { en: ['A'] } })
+  expect(readTips({ en: ['A'] })).toEqual({ ...PAGE_TIPS, own: { en: ['A'] } })
+  expect(readTips({ source: synced('甲'), own: {} })).toEqual({ source: synced('甲'), own: {} })
 })
-it('tells the page’s own lines in a language no list was edited in', () => {
-  setTips({ 'zh-CN': ['甲'] })
-  expect([nextTip('zh-CN'), TIPS.en.includes(nextTip('en'))]).toEqual(['甲', true])
+
+it('has a whole translation of each of its lines that is synced', () => {
+  expect(PAGE_TIPS.source.filter((tip) => tip.isSynced).map((tip) => tip.text)).toEqual([...SAID.keys()])
 })

@@ -100,7 +100,7 @@ export type Place = {
   by?: ('door' | 'gate' | 'garage' | 'dock')[]
   /** `faces`: a side, or how far along x and along z of 1 m that way. */
   doors?: { x: number; z: number; faces: Side | readonly [x: number, z: number]; w: number; /** What opens in it: leaves, unless told. */ kind?: GateKind }[]
-  /** What is left of a store the war has shut (SHUT_SIGNS in signs.ts, ruinPlaces.ts): no way in leads anywhere. */
+  /** What is left of a store the war has shut (SHUT_SIGNS in signs.ts, ruinPlaces.ts), or of a place that is no more: no way in leads anywhere. */
   isShut?: boolean
   /** The zombies in it, once someone comes in: so many, somewhere from the least to the most, and what share of them is of each kind. */
   haunt?: { n: readonly [least: number, most: number]; kinds: Partial<Record<ZombieKind, number>> }
