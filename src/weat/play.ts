@@ -2805,7 +2805,7 @@ export class Play {
       effects.sparks(at.x, c.y + e.high, at.z, 90)
       for (let i = 0; i < 3; i++) effects.fume(at.x, c.y + e.high, at.z, 0.6, 0.6)
     }
-    if (off.length) this.sound('car-glass-break', x, y, z)
+    if (off.length) this.sound(off.some((e) => e.is === 'radar') ? 'radar-break' : 'camera-break', x, y, z)
     if (harm.glass & ~was.glass) effects.shatter(x, y, z), this.sound('car-glass-break', x, y, z)
     else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound((harm.cracked ?? 0) & ~(was.cracked ?? 0) ? 'car-glass-crack' : 'car-hit', x, y, z)
     if (harm.driver !== was.driver && harm.driver !== 'dead') this.sound('car-door-open', c.x, c.y, c.z, 1, `${c.id}`, c), this.sound('car-door-shut', c.x, c.y, c.z, 1, `${c.id}`, c, DOOR_SHUTS_MS / 1000)
@@ -2905,6 +2905,7 @@ export class Play {
       const e = off[Math.floor(Math.random() * off.length)]
       const at = inCar(c, e.along, e.across)
       this.effects.sparks(at.x, c.y + e.high - e.h / 2, at.z, 10)
+      this.sound('sparks', at.x, c.y + e.high, at.z, 1, `${c.id}`)
       if (e === eyesOf(c.look)[0]) this.effects.fume(at.x, c.y + e.high, at.z, 0.4, 0.5)
     }
     if ((c.barS -= dt) > 0) {
@@ -2921,7 +2922,7 @@ export class Play {
     const now = performance.now()
     if (does === 'charges' || (does === 'backs' && now - (c.backedAt ?? -Infinity) < BACKED_MS)) return
     if (does === 'backs') c.backedAt = now
-    this.sound(({ locks: 'taxi-lock', backs: 'taxi-reverse', rests: 'taxi-rest', lost: 'taxi-rest' } as const)[does], c.x, c.y, c.z, 1, `${id}`, c)
+    this.sound(({ locks: 'taxi-lock', backs: 'taxi-reverse', rests: 'taxi-rest', lost: 'taxi-astray' } as const)[does], c.x, c.y, c.z, 1, `${id}`, c)
   }
   /** What goes on piece by piece about the player: robots' feet, wheels, tracks, rotors and sirens, and taxis that go for someone. */
   private turnRows() {
