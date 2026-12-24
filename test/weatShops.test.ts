@@ -27,7 +27,7 @@ function at(shop = AID, now = NOW, state: Record<string, unknown> = {}) {
   const no: string[] = []
   const shown: ShopShows[] = []
   let kept = 0
-  const host = { now, place: PLACES.find((q) => q.id === shop.id)!, state, no: (...of: Parameters<Say>) => no.push(textOf(of as Said)), show: (what: ShopShows) => shown.push(structuredClone(what)), stateNew: () => kept++, packNew: () => {}, ownNew: () => {}, earn: (n: number) => void (p.coins += n) } as unknown as ActHost
+  const host = { now, place: PLACES.find((q) => q.id === shop.id)!, state, no: (...of: Parameters<Say>) => no.push(textOf(of as Said)), show: (what: ShopShows) => shown.push(structuredClone(what)), stateNew: () => kept++, packNew: () => {}, ownNew: () => {}, earn: (n: number) => void (p.coins += n), spent: () => {} } as unknown as ActHost
   return { p, no, shown, state, buy: (kind: unknown, n: unknown) => shopAct(p, { kind, n, ...(isGear(kind) && { q: qualityOf(shop, kind, truckOf(now)), price: priceAt(shop, kind, qualityOf(shop, kind, truckOf(now))) }) }, host), ask: (what: ShopAsk | SaleAsk) => shopAct(p, what, host), look: () => shopAct(p, {}, host), kept: () => kept }
 }
 afterEach(() => setEconomy(ECONOMY))
@@ -35,7 +35,7 @@ afterEach(() => setEconomy(ECONOMY))
 const good = goodsOf(AID).find((k) => broughtTo(AID, k, truckOf(NOW)) >= 5 && !qualityOf(AID, k, truckOf(NOW)) && stackOf(k) >= 5)!
 
 /** The police's own, only found; and what comes of a weapon taken apart. */
-const UNSOLD = ['stunBaton', 'ram', 'parts']
+const UNSOLD = ['stunBaton', 'ram', 'parts', 'ballisticHelmet', 'plateCarrier']
 
 describe('what is on the shelves', () => {
   test('the army gives out all one lives on but what is cooked at home and nothing to fight with, each shop sells only its own', () => {

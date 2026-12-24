@@ -12,7 +12,7 @@
   "近距离、干声：几乎无混响与回声。远近、室内回声与车内的沉闷感均由游戏处理。",
   "高频柔和：游戏会减弱 4.5 kHz 以上的部分，因此声音的主体与细节应落在 4.5 kHz 以下，仍须清晰，不得沉闷。",
   "真实感优先，听感须如实地录音；不得有电子合成器质感，不得似敲钟。",
-  "不含人声、语言与音乐（NPC 的拟声音节、丧尸的喉音与复活时的无词合唱除外，但均不得含可辨认的语言）。",
+  "不含人声、语言与音乐（NPC 的拟声音节与复活时的无词合唱除外，但均不得含可辨认的语言）。",
   "单次声音：开头不留静音，10 毫秒内起音；自然收尾，不得硬切。",
   "循环声音（文件名以 -loop 结尾）：首尾无缝，全程音量与音色均匀，不含单独突出的事件。",
   "同一声音的多个变体须明显出自同一来源，但彼此不同；响度一致。",
@@ -504,7 +504,7 @@
    "seconds": 0.32,
    "level": 0.19,
    "verdict": "unheard",
-   "when": "刀具砍中丧尸或玩家",
+   "when": "刀具砍中玩家",
    "sound": "刀刃切入血肉，湿而闷，不含惨叫"
   },
   "melee/blunt-swing": {
@@ -521,7 +521,7 @@
    "seconds": 0.21,
    "level": 0.186,
    "verdict": "unheard",
-   "when": "钝器击中丧尸或玩家",
+   "when": "钝器击中玩家",
    "sound": "硬物砸中身体的闷响，力度足"
   },
   "melee/fist-swing": {
@@ -662,7 +662,7 @@
    "seconds": 0.62,
    "level": 0.227,
    "verdict": "unheard",
-   "when": "玩家或丧尸的身体倒地",
+   "when": "玩家的身体倒地",
    "sound": "身体落在地面的闷响，带少量沙土声"
   },
   "player/respawn": {
@@ -948,7 +948,7 @@
    "seconds": 0.59,
    "level": 0.195,
    "verdict": "unheard",
-   "when": "车辆撞到人或丧尸",
+   "when": "车辆撞到人",
    "sound": "车头撞上身体的闷响"
   },
   "vehicles/body-damaged": {
@@ -1766,76 +1766,181 @@
    "when": "按下界面按钮",
    "sound": "极短、极轻的一声",
    "verdict": "unheard"
-  }
- },
- "wanted": {
-  "robots/idle": {
-   "when": "人形机与防暴机在附近巡行，每隔数秒至十余秒一次",
-   "sound": "数个小型伺服电机依次转动，关节轻响，低沉、克制，不刺耳。约 1.4 秒，3 个变体"
-  },
-  "robots/alert": {
-   "when": "机器发现玩家",
-   "sound": "摄像头转动后停住，继电器吸合，电机骤然加速；不得使用电子提示音。约 0.6 秒，3 个变体"
-  },
-  "robots/attack": {
-   "when": "机器挥臂攻击",
-   "sound": "伺服电机全速带动金属手臂挥出，末端有短促的机械限位声。约 0.5 秒，3 个变体"
-  },
-  "robots/hurt": {
-   "when": "机器受击但未被击毁",
-   "sound": "塑料与薄金属外壳受击，内部零件松动，伴有极短的电弧噼啪声。约 0.4 秒，3 个变体"
-  },
-  "robots/death": {
-   "when": "机器被击毁",
-   "sound": "电机断电后转速骤降，随后金属与塑料机身倒地，零件散落。约 1.3 秒，3 个变体"
-  },
-  "robots/hound-run": {
-   "when": "机器犬追赶玩家",
-   "sound": "四只硬质橡胶足快速交替踏在沥青上，每步伴有短促的关节电机声，节奏急促。约 2.4 秒，3 个变体"
-  },
-  "robots/courier-roll": {
-   "when": "配送车行驶，每 1.4 秒一次，前后相接",
-   "sound": "六个小橡胶轮滚过沥青，轮毂电机低鸣；首尾渐弱，便于相接。约 1.4 秒，2 个变体"
-  },
-  "robots/sprayer-rotor": {
-   "when": "喷洒机悬停与飞行，每 2 秒一次，前后相接",
-   "sound": "六旋翼农用无人机在数米外悬停，桨声低沉浑厚，高频收敛；首尾渐弱，便于相接。约 2 秒，2 个变体"
-  },
-  "robots/sprayer-spray": {
-   "when": "喷洒机喷出农药",
-   "sound": "水泵加压，喷嘴喷出一股液雾，短促有力。约 0.6 秒，2 个变体"
-  },
-  "robots/patrol-siren": {
-   "when": "巡逻机召集附近的机器",
-   "sound": "警用扬声器发出的一段升降调警笛，约 2 秒，响亮但高频收敛。约 2 秒，2 个变体"
-  },
-  "robots/charger-vent": {
-   "when": "充电车即将爆炸",
-   "sound": "电池外壳鼓裂，高压气体急速泄出，声势逐渐增强。约 0.9 秒，2 个变体"
-  },
-  "robots/charger-burst": {
-   "when": "充电车电池爆炸",
-   "sound": "锂电池组连续爆燃：先有一声厚实的爆裂，随后数声较小的爆响与燃烧声。约 1.6 秒，2 个变体"
-  },
-  "robots/demolisher-tracks": {
-   "when": "拆除机行进，每次履带转动一声",
-   "sound": "钢制履带碾过沥青，沉重，伴有液压泵的低鸣。约 1 秒，3 个变体"
-  },
-  "robots/demolisher-strike": {
-   "when": "拆除机以破碎锤击打",
-   "sound": "液压缸推动破碎锤，两至三次密集而沉重的撞击。约 0.7 秒，2 个变体"
   },
   "melee/blade-hit-metal": {
+   "variants": 3,
+   "seconds": 0.39,
+   "level": 0.2,
    "when": "刀具击中机器",
-   "sound": "刀刃划过并切入薄金属外壳，短促，不似敲钟。约 0.35 秒，3 个变体"
+   "sound": "刀刃划过并切入薄金属外壳，短促，不似敲钟。约 0.35 秒，3 个变体",
+   "verdict": "unheard"
   },
   "melee/blunt-hit-metal": {
+   "variants": 3,
+   "seconds": 0.44,
+   "level": 0.2,
    "when": "钝器击中机器",
-   "sound": "沉重的钝器砸凹金属外壳，声音厚实，余响极短。约 0.4 秒，3 个变体"
+   "sound": "沉重的钝器砸凹金属外壳，声音厚实，余响极短。约 0.4 秒，3 个变体",
+   "verdict": "unheard"
+  },
+  "robots/alert": {
+   "variants": 3,
+   "seconds": 0.61,
+   "level": 0.2,
+   "when": "机器发现玩家",
+   "sound": "摄像头转动后停住，继电器吸合，电机骤然加速；不得使用电子提示音。约 0.6 秒，3 个变体",
+   "verdict": "unheard"
+  },
+  "robots/attack": {
+   "variants": 3,
+   "seconds": 0.57,
+   "level": 0.2,
+   "when": "机器挥臂攻击",
+   "sound": "伺服电机全速带动金属手臂挥出，末端有短促的机械限位声。约 0.5 秒，3 个变体",
+   "verdict": "unheard"
+  },
+  "robots/charger-burst": {
+   "variants": 2,
+   "seconds": 1.52,
+   "level": 0.2,
+   "when": "充电车电池爆炸",
+   "sound": "锂电池组连续爆燃：先有一声厚实的爆裂，随后数声较小的爆响与燃烧声。约 1.6 秒，2 个变体",
+   "verdict": "unheard"
+  },
+  "robots/charger-vent": {
+   "variants": 2,
+   "seconds": 0.92,
+   "level": 0.2,
+   "when": "充电车即将爆炸",
+   "sound": "电池外壳鼓裂，高压气体急速泄出，声势逐渐增强。约 0.9 秒，2 个变体",
+   "verdict": "unheard"
+  },
+  "robots/courier-roll": {
+   "variants": 2,
+   "seconds": 1.4,
+   "level": 0.2,
+   "when": "配送车行驶，每 1.4 秒一次，前后相接",
+   "sound": "六个小橡胶轮滚过沥青，轮毂电机低鸣；首尾渐弱，便于相接。约 1.4 秒，2 个变体",
+   "verdict": "unheard"
+  },
+  "robots/death": {
+   "variants": 3,
+   "seconds": 1.43,
+   "level": 0.2,
+   "when": "机器被击毁",
+   "sound": "电机断电后转速骤降，随后金属与塑料机身倒地，零件散落。约 1.3 秒，3 个变体",
+   "verdict": "unheard"
+  },
+  "robots/demolisher-strike": {
+   "variants": 2,
+   "seconds": 0.73,
+   "level": 0.2,
+   "when": "拆除机以破碎锤击打",
+   "sound": "液压缸推动破碎锤，两至三次密集而沉重的撞击。约 0.7 秒，2 个变体",
+   "verdict": "unheard"
+  },
+  "robots/demolisher-tracks": {
+   "variants": 3,
+   "seconds": 1,
+   "level": 0.2,
+   "when": "拆除机行进，每秒一次，前后相接",
+   "sound": "钢制履带碾过沥青，沉重，伴有液压泵的低鸣。约 1 秒，3 个变体",
+   "verdict": "unheard"
+  },
+  "robots/hound-run": {
+   "variants": 3,
+   "seconds": 2.36,
+   "level": 0.2,
+   "when": "机器犬追赶玩家",
+   "sound": "四只硬质橡胶足快速交替踏在沥青上，每步伴有短促的关节电机声，节奏急促。约 2.4 秒，3 个变体",
+   "verdict": "unheard"
+  },
+  "robots/hurt": {
+   "variants": 3,
+   "seconds": 0.36,
+   "level": 0.2,
+   "when": "机器受击但未被击毁",
+   "sound": "塑料与薄金属外壳受击，内部零件松动，伴有极短的电弧噼啪声。约 0.4 秒，3 个变体",
+   "verdict": "unheard"
+  },
+  "robots/idle": {
+   "variants": 3,
+   "seconds": 1.45,
+   "level": 0.2,
+   "when": "人形机与防暴机在附近巡行，每隔数秒至十余秒一次",
+   "sound": "数个小型伺服电机依次转动，关节轻响，低沉、克制，不刺耳。约 1.4 秒，3 个变体",
+   "verdict": "unheard"
+  },
+  "robots/patrol-siren": {
+   "variants": 2,
+   "seconds": 2.12,
+   "level": 0.2,
+   "when": "巡逻机召集附近的机器",
+   "sound": "警用扬声器发出的一段升降调警笛，约 2 秒，响亮但高频收敛。约 2 秒，2 个变体",
+   "verdict": "unheard"
+  },
+  "robots/sprayer-rotor": {
+   "variants": 2,
+   "seconds": 2,
+   "level": 0.2,
+   "when": "喷洒机悬停与飞行，每 2 秒一次，前后相接",
+   "sound": "六旋翼农用无人机在数米外悬停，桨声低沉浑厚，高频收敛；首尾渐弱，便于相接。约 2 秒，2 个变体",
+   "verdict": "unheard"
+  },
+  "robots/sprayer-spray": {
+   "variants": 2,
+   "seconds": 0.57,
+   "level": 0.2,
+   "when": "喷洒机喷出农药",
+   "sound": "水泵加压，喷嘴喷出一股液雾，短促有力。约 0.6 秒，2 个变体",
+   "verdict": "unheard"
   },
   "vehicles/hit-robot": {
+   "variants": 2,
+   "seconds": 0.84,
+   "level": 0.2,
    "when": "车辆撞上机器",
-   "sound": "车头撞击金属与塑料机身，碎片弹落在地。约 0.9 秒，2 个变体"
+   "sound": "车头撞击金属与塑料机身，碎片弹落在地。约 0.9 秒，2 个变体",
+   "verdict": "unheard"
+  },
+  "vehicles/taxi-charge": {
+   "variants": 2,
+   "seconds": 2.5,
+   "level": 0.2,
+   "when": "出租车离开车道冲向玩家，每 2.5 秒一次，前后相接",
+   "sound": "电动机满载加速，低沉的电机声逐渐升高，轮胎在沥青上短促打滑；首尾渐弱，便于相接",
+   "verdict": "unheard"
+  },
+  "vehicles/taxi-destroyed": {
+   "seconds": 1.75,
+   "level": 0.2,
+   "when": "出租车耐久耗尽、开始燃烧",
+   "sound": "高压电池短路的电弧噼啪声，电机断电后转速骤降，外壳受热发出轻微爆裂声",
+   "verdict": "unheard"
+  },
+  "vehicles/taxi-lock": {
+   "variants": 2,
+   "seconds": 1.12,
+   "level": 0.2,
+   "when": "无人驾驶出租车发现玩家，鸣笛的同时播放",
+   "sound": "车顶激光雷达的转速陡然升高，轴承声由低变高后停住，随后制动卡钳松开；不得使用电子提示音",
+   "verdict": "unheard"
+  },
+  "vehicles/taxi-rest": {
+   "variants": 2,
+   "seconds": 1.63,
+   "level": 0.2,
+   "when": "出租车丢失目标，返回车道",
+   "sound": "电机声回落至平稳低鸣，雷达恢复匀速转动",
+   "verdict": "unheard"
+  },
+  "vehicles/taxi-reverse": {
+   "seconds": 1.68,
+   "level": 0.2,
+   "when": "出租车未撞中玩家，停住后倒车掉头",
+   "sound": "急刹停住，电动机反向转动，轮胎碾过碎石；不得有倒车提示音",
+   "verdict": "unheard"
   }
- }
+ },
+ "wanted": {}
 }

@@ -2,20 +2,23 @@
 import { describe, expect, test } from 'vitest'
 
 import type { RobotKind } from '../src/weat/robots'
-import { RobotVoices, type RobotSound } from '../src/weat/robotVoices'
+import { RobotVoices, type RobotGoing, type RobotSound } from '../src/weat/robotVoices'
 
 const DT = 1 / 60
 const EAR = { x: 0, y: 0, z: 0 }
 /** So many of a kind for so long (s), and what is heard of them, when. */
 function heard(kind: RobotKind, { n = 1, s = 60, v = 0, isAfter = (_t: number) => false }) {
   const all: { name: RobotSound; at: number }[] = []
+  /** For how long (s) each goes on. */
+  const going = new Map<RobotGoing, number>()
   let [at, seed] = [0, 7]
   const voices = new RobotVoices((name) => all.push({ name, at }), () => (seed = (seed * 16807) % 2147483647) / 2147483647)
   for (; at < s; at += DT) {
     voices.pass(DT, EAR)
-    for (let id = 1; id <= n; id++) voices.turn({ id, kind, x: 0, y: 0, z: 0, v, stride: at * v * 2, isAfter: isAfter(at) }, DT)
+    for (let id = 1; id <= n; id++) voices.turn({ id, kind, x: 0, y: 0, z: 0, v, isAfter: isAfter(at) }, DT)
+    for (const g of voices.going) going.set(g.sound, (going.get(g.sound) ?? 0) + DT)
   }
-  return { all, voices, of: (name: RobotSound) => all.filter((h) => h.name === name) }
+  return { all, voices, goes: (name: RobotGoing) => going.get(name) ?? 0, of: (name: RobotSound) => all.filter((h) => h.name === name) }
 }
 
 const AT = { id: 1, kind: 'humanoid', x: 0, y: 0, z: 0 } as const
@@ -40,11 +43,16 @@ describe('robots', () => {
     expect(heard('humanoid', { v: 1.3, isAfter: () => true }).of('robot-run')).toHaveLength(0)
   })
   test('are heard on their tracks and on their wheels only as they move, and on their rotors always', () => {
-    expect(heard('demolisher', { v: 1, s: 10 }).of('robot-tracks').length).toBeGreaterThan(4)
-    expect(heard('demolisher', { s: 10 }).of('robot-tracks')).toHaveLength(0)
-    expect(heard('courier', { v: 0.8, s: 14 }).of('robot-roll').length).toBeGreaterThan(9)
-    expect(heard('courier', { s: 14 }).of('robot-roll')).toHaveLength(0)
-    expect(heard('sprayer', { s: 14 }).of('robot-rotor').length).toBeGreaterThan(6)
+    expect(heard('demolisher', { v: 1, s: 10 }).goes('robot-tracks')).toBeCloseTo(10, 0)
+    expect(heard('demolisher', { s: 10 }).goes('robot-tracks')).toBe(0)
+    expect(heard('courier', { v: 0.8, s: 14 }).goes('robot-roll')).toBeCloseTo(14, 0)
+    expect(heard('courier', { s: 14 }).goes('robot-roll')).toBe(0)
+    expect(heard('sprayer', { s: 14 }).goes('robot-rotor')).toBeCloseTo(14, 0)
+  })
+  test('go on being heard through a moment of standing, and no longer', () => {
+    const { voices } = heard('courier', { v: 0.8, s: 1 })
+    const goes = (v: number, dt: number) => (voices.pass(dt, EAR), voices.turn({ id: 1, kind: 'courier', x: 0, y: 0, z: 0, v, isAfter: false }, dt), voices.going.length)
+    expect([goes(0, 0.1), goes(0, 0.1), goes(0, 0.5), goes(0.8, 0.1)]).toEqual([1, 1, 0, 1])
   })
   test('striking all at once are heard one at a time', () => {
     const { of, voices } = heard('humanoid', { s: 0.1 })

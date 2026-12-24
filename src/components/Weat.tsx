@@ -41,7 +41,7 @@ import { Fell } from '@/components/WeatFell'
 import { Keyed } from '@/components/WeatKey'
 import { GenderDialog } from '@/components/WeatGender'
 import { RefusedDialog } from '@/components/WeatRefused'
-import { Replaced } from '@/components/WeatReplaced'
+import { WeatPutOut } from '@/components/WeatPutOut'
 import { PaperCard } from '@/components/WeatPaper'
 import { WeatTip } from '@/components/WeatTip'
 import { Coins } from '@/components/WeatCoins'
@@ -79,14 +79,13 @@ import { levelOf } from '@/weat/attributes'
 import { FIRST_AREA } from '@/weat/grid'
 import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@/weat/hotbar'
 import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
-import type { Own } from '@/weat/net'
+import type { Own, PutOut } from '@/weat/net'
 import { holdPointer, layPointers, watchDisabled } from '@/weat/pointers'
 import { type Fallen, isPlayed, NOTHING, type Opened, PAPER_PIN, Play, type Shown, type Trouble } from '@/weat/play'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
-import { STILL } from '@/weat/tyres'
-import { fetchSounds, hearFromCar, hushMutter, loadSounds, mutter, playEngines, playSound, setAcoustics, setAround, setTyres, setVolume, slowSounds } from '@/weat/sound'
+import { fetchSounds, hearFrom, hearFromCar, hushMutter, loadSounds, mutter, playSound, setAcoustics, setAround, setCars, setRows, setVolume, slowSounds } from '@/weat/sound'
 import { PANES, type PaneState } from '@/weat/carHarm'
 import { BAR, FIGURE, FULL, GROUND, LABEL } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
@@ -263,8 +262,8 @@ function Game() {
   /** Before they are in the world for the first time; and, new here, before they are asked where they are. */
   const isChoosing = shown.isReady && !shown.own.gender
   /** On another device or page now: this one stands still. */
-  const [isReplaced, setIsReplaced] = useState(false)
-  const isAway = isFalling || !!ride || isReplaced
+  const [outBy, setOutBy] = useState<PutOut | null>(null)
+  const isAway = isFalling || !!ride || !!outBy
   // (Windows cover nothing: the game goes on beside them.)
   const windows = useWindows()!
   const isBlocked = !!useOfWindows((all) => all.isBlocked)
@@ -272,7 +271,7 @@ function Game() {
 
   useEffect(() => {
     const closeAll = () => (setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsJournalOpen(false), setIsMapOpen(false), setIsOnlineOpen(false), setIsMateOpen(false), setIsChatOpen(false), setCode(null), setUsed(null))
-    const silence = () => (setAround(SILENT), playEngines([]), setTyres(STILL), setAcoustics(null), hush(), slowSounds(false))
+    const silence = () => (setAround(SILENT), setCars([]), setRows([]), setAcoustics(null), hush(), slowSounds(false))
     const made = new Play(
       canvas.current!,
       words.current!,
@@ -286,8 +285,9 @@ function Game() {
         },
         said: (text) => notify(text),
         chat: hearChat,
-        sound: (name, far, k, zone, who) => {
-          if (settingsNow().effects) playSound(name, far, k, zone, who)
+        ear: hearFrom,
+        sound: (...heard) => {
+          if (settingsNow().effects) playSound(...heard)
         },
         mutter: (who, how) => {
           if (settingsNow().effects) mutter(who, how)
@@ -298,8 +298,8 @@ function Game() {
         say: (words) => {
           if (settingsNow().effects) say(words)
         },
-        engines: (running) => playEngines(settingsNow().effects ? running : []),
-        tyres: (now) => setTyres(settingsNow().effects ? now : STILL),
+        cars: (now) => setCars(settingsNow().effects ? now : []),
+        rows: (now) => setRows(settingsNow().effects ? now : []),
         using: setUsed,
         moved: (isDark, { inMs = 0, isBack = false } = {}) => {
           dark.current?.getAnimations().forEach((a) => a.cancel())
@@ -319,9 +319,9 @@ function Game() {
           if (is) setIsLoadingGone(false), setIsAgain(true)
         },
         outdated: () => refreshByItself({ isNeeded: true }),
-        replaced: (is) => {
-          setIsReplaced(is)
-          if (!is) return
+        putOut: (why) => {
+          setOutBy(why)
+          if (!why) return
           closeAll()
           setIsSettingsOpen(false)
           silence()
@@ -373,6 +373,7 @@ function Game() {
       unload()
       release()
       silence()
+      hearFrom(null)
       made.end()
     }
   }, [])
@@ -381,7 +382,7 @@ function Game() {
   useEffect(() => {
     const pressed = ({ target }: MouseEvent) => {
       const on = target instanceof Element && target.closest(PRESSED_KINDS)
-      if (on && !on.closest('[data-held], [aria-disabled="true"], [data-disabled]') && settingsNow().effects) playSound('press', 0)
+      if (on && !on.closest('[data-held], [aria-disabled="true"], [data-disabled]') && settingsNow().effects) playSound('press', null)
     }
     document.addEventListener('click', pressed, true)
     return () => document.removeEventListener('click', pressed, true)
@@ -476,9 +477,9 @@ function Game() {
   }, [play, ask, shown.isReady, shown.isNew, isChoosing])
 
   // In the world, the page is not left by a key pressed by accident.
-  useEffect(() => (isLoading || isReplaced ? undefined : keepPage()), [isLoading, isReplaced])
+  useEffect(() => (isLoading || outBy ? undefined : keepPage()), [isLoading, outBy])
   // (Refreshed by itself, it would take them from where they play now.)
-  useEffect(() => (isReplaced ? keepPageWhile(() => true) : undefined), [isReplaced])
+  useEffect(() => (outBy ? keepPageWhile(() => true) : undefined), [outBy])
 
   const toldCamera = useRef<ReturnType<typeof notify> | null>(null)
   // The keyboard's own: what is in hand, and the bag, the map and the codex, open or not. (Walking and jumping are the game's: play.ts.)
@@ -729,7 +730,7 @@ function Game() {
       dev={dev}
       inGame={{ quit: () => go('/'), away: false }}
       refresh={{
-        isBusy: () => !play || isLoading || isReplaced || play.isBusy,
+        isBusy: () => !play || isLoading || !!outBy || play.isBusy,
         isEndless: true,
         leave,
         // (Held upright, in the middle of what the small map leaves.)
@@ -1004,7 +1005,7 @@ function Game() {
 
       {play && (
         <GenderDialog
-          open={isChoosing && !isReplaced}
+          open={isChoosing && !outBy}
           play={play}
           onChoose={(gender) => {
             // (Held at once: with the word of it back from the server they would be in the world.)
@@ -1014,7 +1015,7 @@ function Game() {
         />
       )}
       <RefusedDialog
-        open={isRefused && !isReplaced}
+        open={isRefused && !outBy}
         onAllowed={ask}
         onEnter={() => {
           setAsking(false)
@@ -1023,8 +1024,8 @@ function Game() {
         }}
       />
 
-      {fallen && !isReplaced && <Fell fallen={fallen} isRising={isRising} onRise={rise} />}
-      {isReplaced && <Replaced isLoading={isLoading} onEnter={() => (newerNow() ? void refresh({ leave: () => play!.leave() }) : play!.takeOver())} />}
+      {fallen && !outBy && <Fell fallen={fallen} isRising={isRising} onRise={rise} />}
+      {outBy && <WeatPutOut why={outBy} isLoading={isLoading} onEnter={() => (newerNow() ? void refresh({ leave: () => play!.leave() }) : play!.takeOver())} />}
 
       <GlassDialog open={!!code} onOpenChange={(on) => !on && setCode(null)}>
         {code && play && <CodeStone key={code.id} code={code} play={play} onClose={() => setCode(null)} />}

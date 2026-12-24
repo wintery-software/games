@@ -1,11 +1,12 @@
 // What the page and the world on the server say to each other (worker/weat.ts), as JSON.
 
+import type { TaxiDoes } from './driverless'
 import type { Said } from '../i18n/keys'
 import type { AttributeKind, Points } from './attributes'
 import type { CarHarm } from './carHarm'
 import type { CarInfo } from './cars'
 import type { Channel } from './chat'
-import type { WearPlace, Worn } from './clothes'
+import type { WearPlace, Worn, WornLeft } from './clothes'
 import type { CodexEntry } from './codex'
 import type { EffectKind, Effects, Powers, Spans } from './effectKinds'
 import type { Errand, ErrandsTaken } from './errands'
@@ -134,6 +135,8 @@ export type News =
   | { t: 'car'; car: CarInfo }
   | { t: 'carGone'; id: number }
   | { t: 'honk'; id: number; isLong: boolean }
+  /** What a taxi of the machines does now about whoever it is after (driverless.ts). */
+  | { t: 'taxi'; id: number; does: TaxiDoes }
   | { t: 'ram'; car: number; x: number; y: number; z: number; v: number }
   /** A car is struck here, and is now so. */
   | { t: 'carHarm'; id: number; harm: CarHarm; x: number; y: number; z: number }
@@ -154,10 +157,10 @@ export type Moves = {
 }
 
 /** What a player has: only they are told. */
-export type Own = /** The work they are on (work.ts). */ Working & { /** Null: not yet chosen, and until then they are not in the world. */ gender: Gender | null; bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; /** The errand they are on, and those taken in a half hour (errands.ts). */ errand: Errand | null; errandsTaken?: ErrandsTaken; effects: Effects; spans: Spans; powers: Powers; worn: Worn; /** Where they last fell; null: they have not, or have been back there since. */ fellAt: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark: { x: number; z: number } | null; /** The building they have their home in; null: none yet. */ flat: string | null; /** Their experience, all of it, and the points they have put on their attributes. */ xp: number; points: Points }
+export type Own = /** The work they are on (work.ts). */ Working & { /** Null: not yet chosen, and until then they are not in the world. */ gender: Gender | null; bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; /** The errand they are on, and those taken in a half hour (errands.ts). */ errand: Errand | null; errandsTaken?: ErrandsTaken; effects: Effects; spans: Spans; powers: Powers; worn: Worn; wornLeft?: WornLeft; /** Where they last fell; null: they have not, or have been back there since. */ fellAt: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark: { x: number; z: number } | null; /** The building they have their home in; null: none yet. */ flat: string | null; /** Their experience, all of it, and the points they have put on their attributes. */ xp: number; points: Points }
 
 /** What a player's own screen tells of how they are (components/WeatPlayer.tsx). */
-export type Sheet = Pick<Own, 'health' | 'pack' | 'hand' | 'effects' | 'spans' | 'powers' | 'worn' | 'xp' | 'points'> & { kg?: number }
+export type Sheet = Pick<Own, 'health' | 'pack' | 'hand' | 'effects' | 'spans' | 'powers' | 'worn' | 'wornLeft' | 'xp' | 'points'> & { kg?: number }
 /** The same of a mate: of their pack only what is in their hand, and what all of it weighs. */
 export type Mate = Sheet & { id: string }
 
@@ -202,7 +205,10 @@ export type FromWorld =
   | ({ t: 'mate' } & Mate)
   /** A `ping` answered, with the time it was asked at. */
   | { t: 'pong'; at: number }
-  | { t: 'error'; code: string }
+  | ({ t: 'error' } & PutOut)
+
+/** Why the world has them no more: they are on another page, an admin has put them out, or banned them (`until`: ms; null: for good). */
+export type PutOut = { code: 'replaced' | 'kicked' } | { code: 'banned'; reason: string; until: number | null }
 
 /** What the dev panel asks: heard on a dev machine's server only (worker/weat.ts). */
 export type DevAsk =
@@ -222,8 +228,8 @@ export type DevAsk =
   | { do: 'level'; level: number }
   /** A robot of a kind, close by. */
   | { do: 'robot'; kind: RobotKind }
-  /** A taxi that drives itself, on a lane near by. */
-  | { do: 'taxi' }
+  /** A taxi that drives itself, on a lane near by: the tall one, or the golden one for two. */
+  | { do: 'taxi'; isGolden?: boolean }
 
 export type CarAim = { car: number; along: number; across: number; high: number }
 

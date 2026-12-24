@@ -8,8 +8,9 @@ export type CarSize = { w: number; l: number; h: number; hood: number; from: num
 const LOW: CarSize = { w: 1.8, l: 4.6, h: 1.44, hood: 0.88, from: -1.65, to: 0.95 }
 const TALL: CarSize = { w: 1.86, l: 4.7, h: 1.72, hood: 0.88, from: -2.2, to: 0.95 }
 const DRIVERLESS: CarSize = { w: 1.86, l: 4.5, h: 1.58, hood: 1, from: -2.05, to: 1.2 }
+const SMALL: CarSize = { w: 1.78, l: 4.2, h: 1.34, hood: 0.9, from: -1.7, to: 0.9 }
 export const isTallCar = (look: number) => !isTaxi(look) && look % BODIES >= 12
-export const sizeOf = (look: number) => (isTaxi(look) ? DRIVERLESS : isTallCar(look) ? TALL : LOW)
+export const sizeOf = (look: number) => (look === TWO_SEATER ? SMALL : isTaxi(look) ? DRIVERLESS : isTallCar(look) ? TALL : LOW)
 /** Those of the largest. */
 export const CAR_W = TALL.w
 export const CAR_L = TALL.l
@@ -18,9 +19,11 @@ export const AXLE = 1.4
 /** The bodies there are (model.ts `car`), and what is tied to a roof (0: nothing). */
 export const BODIES = 16
 export const LOADS = 4
-/** The taxi that drove itself, and now is one of the machines (driverless.ts): a look of its own, after all of those. */
+/** The taxis that drove themselves, and now are machines (driverless.ts): looks of their own, after all of those. The tall one has on its roof what it sees with; the golden one is for two, without a wheel to steer it by. */
 export const TAXI = BODIES * LOADS
-export const isTaxi = (look: number) => look === TAXI
+export const TWO_SEATER = TAXI + 1
+export const TAXIS: readonly number[] = [TAXI, TWO_SEATER]
+export const isTaxi = (look: number) => look >= TAXI
 /** Where a car was made, each with a horn of its own (sound.ts): by its body, so that one that looks the same sounds the same. As many of each as on the streets here. */
 export const MAKES = ['japanese', 'american', 'german', 'korean'] as const
 export type Make = (typeof MAKES)[number]

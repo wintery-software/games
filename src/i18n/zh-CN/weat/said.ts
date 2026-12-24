@@ -30,6 +30,7 @@ export default {
     tooOften: '操作过于频繁，请稍后重试',
     chatTooOften: '发送过于频繁，请稍后重试',
     noTeam: '尚未加入队伍',
+    muted: '账号已被禁言',
     teamFull: '队伍已满',
     theyHaveTeam: '对方已有队伍',
     leaveTeamFirst: '请先退出当前队伍',

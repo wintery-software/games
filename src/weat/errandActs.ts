@@ -24,7 +24,7 @@ export const errandAct: Act = (p, { take, isDone }, host) => {
     if (isDone !== true || !isDue(errand, giver, p.pack, host.now)) return
     if (errand.is === 'gather') takeOut(p.pack, errand.kind, errand.n, host.now), host.packNew()
     p.errand = null
-    host.earn(errand.pay)
+    host.earn(errand.pay, { why: 'errand' })
     host.mark(null)
     return host.ownNew()
   }

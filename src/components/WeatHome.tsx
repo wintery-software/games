@@ -7,7 +7,7 @@ import { GlassButton, GlassButtonGroup, GlassDialogContent } from '@/components/
 import { notify } from '@/components/status'
 import { useNews } from '@/components/useNews'
 import { GearName } from '@/components/WeatGearName'
-import { AffixList, AffixName, Facts, goalOf, kindAt, Picture, Slot, storeIndexOf, usePackDrag, WornSlots, type Goal, type Place } from '@/components/WeatPack'
+import { AffixList, AffixName, Facts, goalOf, kindAt, Picture, Slot, storeIndexOf, usePackDrag, WornSlots, wornStack, type Goal, type Place } from '@/components/WeatPack'
 import { PLACES } from '@/components/weatPlace'
 import type { PanelProps } from '@/components/WeatRoom'
 import { t } from '@/i18n'
@@ -32,7 +32,7 @@ export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: Panel
   const isWardrobe = fixture.does === 'dress'
   const [at, setAt] = useState<At | null>(null)
   const kind = at?.in === 'worn' ? own.worn[at.place] : undefined
-  const stack: Stack | null = !at ? null : at.in === 'worn' ? (kind ? { kind, n: 1 } : null) : ((at.in === 'store' ? slots : own.pack)[at.i] ?? null)
+  const stack: Stack | null = !at ? null : at.in === 'worn' ? (kind ? wornStack(kind, own.wornLeft?.[at.place]) : null) : ((at.in === 'store' ? slots : own.pack)[at.i] ?? null)
   const gear = stack && gearIn(stack)
   const isFridge = fixture.does === 'fridge'
   const isIts = (k: GearKind) => isKeptIn(fixture.does as StoreKind, k)
@@ -89,7 +89,7 @@ export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: Panel
           {slots.length > 0 && grid(thingName(fixture), 'store', slots, [...slots.keys()])}
           {grid(t('weat.pack.title'), 'pack', own.pack, packPlaces)}
         </div>
-        {isWardrobe && <WornSlots play={play} worn={own.worn} on={at?.in === 'worn' ? at.place : null} pictureOf={pictureOf} onPick={(place) => setAt({ in: 'worn', place })} drag={drag} />}
+        {isWardrobe && <WornSlots play={play} worn={own.worn} left={own.wornLeft} on={at?.in === 'worn' ? at.place : null} pictureOf={pictureOf} onPick={(place) => setAt({ in: 'worn', place })} drag={drag} />}
       </div>
       <div className="flex min-h-28 flex-col gap-3 landscape-phone:min-h-16 landscape-phone:gap-2">
         {at && stack && gear && (
