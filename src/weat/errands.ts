@@ -36,6 +36,8 @@ export const SPOTS = {
 } satisfies Record<string, Spot>
 export type SpotId = keyof typeof SPOTS
 export const spotOf = (id: SpotId): Spot => SPOTS[id]
+/** By the name an admin gave it, if one did. */
+const spotName = (id: SpotId) => givenName(id) ?? SPOTS[id].name
 
 type Goods = readonly (readonly [kind: GearKind, n: number])[]
 /** What is lived on, and what is fought with: so many of a thing at once. */
@@ -128,12 +130,12 @@ const placeSaid = (id: string): string | Said => givenName(id) ?? placeOfId(id)!
 /** What it is, and about what: the thing, or the place. */
 export function errandSaid(e: Offer): Said {
   if (e.is === 'gather') return said('weat.errand.gather', { thing: said(`weat.gear.${e.kind}`), n: e.n })
-  return said(`weat.errand.${e.is}`, { place: e.is === 'carry' ? placeSaid(e.to) : spotOf(e.spot).name })
+  return said(`weat.errand.${e.is}`, { place: e.is === 'carry' ? placeSaid(e.to) : spotName(e.spot) })
 }
 /** Where one goes with it once it is done. */
 export const backSaid = (e: Offer): Said => said('weat.errand.back', { place: placeSaid(endOf(e)) })
 /** The place one is to go to now, by its name: what is gathered is taken back. */
-export const goalSaid = (e: Errand, pack: Pack, now: number): string | Said => (e.is === 'gather' || e.is === 'carry' || doneOf(e, pack, now) >= e.n ? placeSaid(endOf(e)) : spotOf(e.spot).name)
+export const goalSaid = (e: Errand, pack: Pack, now: number): string | Said => (e.is === 'gather' || e.is === 'carry' || doneOf(e, pack, now) >= e.n ? placeSaid(endOf(e)) : spotName(e.spot))
 /** Where one goes with it now, all of it done or not; null: wherever it is to be found. */
 export function wayOf(e: Errand, pack: Pack, now: number): At | null {
   if (e.is === 'carry' || doneOf(e, pack, now) >= e.n) return giverAt(endOf(e))
