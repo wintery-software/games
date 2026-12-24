@@ -1,12 +1,15 @@
 import { Fragment, type ReactNode, useCallback, useEffect, useState } from 'react'
 
+import { sendAdmin } from '@/components/AuditReason'
 import { SCREENS } from '@/components/nav'
+import { ALL_TIME, TimeRangePicker, useTimeRange } from '@/components/TimeRangePicker'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { t } from '@/i18n'
 import { REPORTS_PAGE, type ReportRead } from '@/shared/report'
+import { timeText } from '@/shared/timeRange'
 
 // The reports of problems players met in the games (遇到问题, ReportProblem.tsx; worker/reports.ts), newest first,
 // on the admin screen (Admin.tsx): each with the player's words and kinds, then key: value lines on the account, the
@@ -171,6 +174,7 @@ function ReportCard({ report, onDone }: { report: ReportRead; onDone: (isDone: b
 
 /** The reports, newest first, those not dealt with yet or all, REPORTS_PAGE at a time (worker/reports.ts). */
 export default function Reports() {
+  const time = useTimeRange(ALL_TIME)
   const [shown, setShown] = useState<Shown>('open')
   const [state, setState] = useState<State>(null)
   const [busy, setBusy] = useState(false)
@@ -179,7 +183,7 @@ export default function Reports() {
     async (before?: number) => {
       setBusy(true)
       try {
-        const res = await fetch(`/api/reports?${shown === 'open' ? 'open=1&' : ''}${before ? `before=${before}` : ''}`, { cache: 'no-store' })
+        const res = await fetch(`/api/reports?${new URLSearchParams({ ...(shown === 'open' && { open: '1' }), ...(time && { time: timeText(time) }), ...(before && { before: `${before}` }) })}`, { cache: 'no-store' })
         if (!res.ok) return setState('failed')
         const { reports } = (await res.json()) as { reports: ReportRead[] }
         setState((s) => ({ reports: [...(before && s && typeof s === 'object' ? s.reports : []), ...reports], isMore: reports.length === REPORTS_PAGE }))
@@ -189,27 +193,30 @@ export default function Reports() {
         setBusy(false)
       }
     },
-    [shown],
+    [shown, time],
   )
   useEffect(() => {
     void load()
   }, [load])
 
   const done = async (r: ReportRead, isDone: boolean) => {
-    const res = await fetch(`/api/reports/${r.id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isDone }) })
-    if (!res.ok) return
+    const res = await sendAdmin(`/api/reports/${r.id}`, { isDone })
+    if (!res?.ok) return
     setState((s) => (s && typeof s === 'object' ? { ...s, reports: s.reports.map((x) => (x.id === r.id ? { ...x, isDone } : x)) } : s))
   }
 
   const list = state && typeof state === 'object' ? state : null
   return (
     <div className="flex flex-col gap-4">
-      <Tabs value={shown} onValueChange={(v) => setShown(v as Shown)}>
-        <TabsList>
-          <TabsTrigger value="open">未处理</TabsTrigger>
-          <TabsTrigger value="all">全部</TabsTrigger>
-        </TabsList>
-      </Tabs>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Tabs value={shown} onValueChange={(v) => setShown(v as Shown)}>
+          <TabsList>
+            <TabsTrigger value="open">未处理</TabsTrigger>
+            <TabsTrigger value="all">全部</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <TimeRangePicker offer={ALL_TIME} />
+      </div>
       {state === 'failed' && (
         <div className="flex flex-col items-start gap-3">
           <p className="text-muted-foreground">加载失败</p>

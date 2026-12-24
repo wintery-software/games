@@ -2,13 +2,15 @@ import { type ReactNode, useContext, useEffect, useMemo, useState } from 'react'
 import { cn } from 'cn'
 import { Pause, Pencil, Play, Search } from 'lucide-react'
 
+import { PageActions } from '@/components/AdminShell'
+import { ALL_TIME, TimeRangePicker } from '@/components/TimeRangePicker'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { assetName, AssetsContext, Confirmed, DIALOG, OpenTasks, type Sound, State, TaskList, useSounds, WishForm } from '@/components/WeatAdminAssets'
+import { assetName, AssetsContext, Confirmed, DIALOG, OpenTasks, type Sound, State, TaskList, useIsThen, useSounds, WishForm } from '@/components/WeatAdminAssets'
 import { useGearPictures } from '@/components/WeatAdminGoods'
 import { Part } from '@/components/WeatAdminParts'
 import { NotAdmin, NotLoaded } from '@/components/WeatAdminSection'
@@ -23,11 +25,18 @@ import { filesOf } from '@/weat/recordings'
 
 export function WeatAdminAssets() {
   const { now, load } = useContext(AssetsContext)!
+  const [tab, setTab] = useState('tasks')
+  const isThen = useIsThen()
   if (now === 'failed') return <NotLoaded onAgain={() => void load()} />
   if (!now) return null
   if (!now.canEdit) return <NotAdmin />
   return (
-    <Tabs defaultValue="tasks" className="min-w-0 gap-4 lg:gap-6">
+    <Tabs value={tab} onValueChange={(to) => setTab(to as string)} className="min-w-0 gap-4 lg:gap-6">
+      {tab !== 'library' && (
+        <PageActions>
+          <TimeRangePicker offer={ALL_TIME} />
+        </PageActions>
+      )}
       <TabsList>
         <TabsTrigger value="tasks" className="sm:px-4">
           任务
@@ -43,7 +52,7 @@ export function WeatAdminAssets() {
         <OpenTasks {...now} />
       </TabsContent>
       <TabsContent value="over">
-        <TaskList tasks={now.tasks.filter((t) => isOver(t.state))} />
+        <TaskList tasks={now.tasks.filter((t) => isOver(t.state) && isThen(t.changedAt))} />
       </TabsContent>
       <TabsContent value="library" className="flex flex-col gap-4 lg:gap-6">
         <Library />
@@ -205,7 +214,7 @@ function Asked({ shown: { asset, name, icon, image, sound }, onDone }: { shown: 
         <Confirmed sound={sound} />
         {open && <State state={open.state} />}
       </DialogTitle>
-      <WishForm name="制作要求" done="加入队列" first={open ? open.wish : ''} isIdle={!!open} onDone={async (wish) => (await send('', { assets: [asset], wish })) && (onDone(), true)}>
+      <WishForm name="制作要求" done="加入队列" first={open ? open.wish : ''} isIdle={!!open} onDone={async (wish) => (await send('', { assets: [asset], wish }, { reason: wish })) && (onDone(), true)}>
         {(icon || image) && <Ground className="h-48 landscape-phone:h-28">{icon ? <TwoSizes icon={icon} most={132} /> : <img src={image} alt="" draggable={false} className="size-32" />}</Ground>}
         {group && (
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">

@@ -17,6 +17,7 @@ import { Backs, Changed, Part } from '@/components/WeatAdminParts'
 import { type Kept, useAskBeforeLeaving, useKeeping } from '@/components/WeatAdminSection'
 import { type Translating, WeatAdminTranslation } from '@/components/WeatAdminTranslation'
 import { ALL_LOCALES, type Locale, LOCALES, SOURCE_LOCALE } from '@/i18n/locales'
+import { PLACE_NAMES, type Place } from '@/weat/auditText'
 import { type EditedTips, isSameTip, isTip, OTHER_LOCALES, type OtherLocale, PAGE_TIPS, pageTipOf, type Role, type Said, type SourceTip, TIP_MAX, TIPS_MAX } from '@/weat/tips'
 
 // The survival guide's lines on Weat's admin page (WeatAdmin.tsx), and what those who serve mutter to themselves: a list to look through, in one language at a time, each
@@ -82,10 +83,7 @@ const SHOWS: Record<'source' | 'other', readonly { value: Shown; label: string }
     { value: 'own', label: '仅此语言' },
   ],
 }
-/** Where a line is told: as one waits, or by whom. */
-type Place = 'tip' | Role
-const PLACES: Record<Place, string> = { tip: '加载提示', clerk: '店员', guns: '枪店店员', soldier: '物资供应处士兵', doctor: '医生', power: '电力工程师', comms: '通信工程师', network: '网络工程师', training: '模型训练工程师' }
-const PLACE_ITEMS = (Object.keys(PLACES) as Place[]).map((value) => ({ value, label: PLACES[value] }))
+const PLACE_ITEMS = (Object.keys(PLACE_NAMES) as Place[]).map((value) => ({ value, label: PLACE_NAMES[value] }))
 const SHOWN_PLACES: { value: Place | 'all'; label: string }[] = [{ value: 'all', label: '全部位置' }, ...PLACE_ITEMS]
 const placeOf = ({ by }: SourceTip): Place => by ?? 'tip'
 const LANGUAGES = ALL_LOCALES.map((l) => ({ value: l, label: LOCALES[l] }))
@@ -258,7 +256,7 @@ export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<Edite
                           ) : (
                             <button type="button" lang={locale} className="min-w-0 flex-1 rounded-md py-1.5 text-left wrap-anywhere outline-none focus-visible:ring-3 focus-visible:ring-ring/50" aria-label={`${row.text}：修改`} onClick={() => open(row)}>
                               {row.text}
-                              {row.by && <span className="block text-xs text-muted-foreground">{PLACES[row.by]}</span>}
+                              {row.by && <span className="block text-xs text-muted-foreground">{PLACE_NAMES[row.by]}</span>}
                               {isSource && state !== 'said' && (
                                 <span className="mt-1 block sm:hidden">
                                   <StateBadge state={state} />
@@ -302,7 +300,7 @@ export function WeatAdminTips({ kept, onStale, translating }: { kept: Kept<Edite
                         <span className="mt-0.5 block text-xs wrap-anywhere text-muted-foreground">
                           <span className="sm:hidden">同步自中文：</span>
                           {row.text}
-                          {row.by && ` · ${PLACES[row.by]}`}
+                          {row.by && ` · ${PLACE_NAMES[row.by]}`}
                         </span>
                       </TableCell>
                       <TableCell className="pr-0! text-right max-sm:hidden">

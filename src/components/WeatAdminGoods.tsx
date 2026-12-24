@@ -3,6 +3,7 @@ import { useForm } from '@tanstack/react-form'
 import { Minus, Plus, Search } from 'lucide-react'
 import * as z from 'zod'
 
+import { sendAdmin } from '@/components/AuditReason'
 import { DraftActions, useDraft, useLive, WithDraft, type AdminShop } from '@/components/WeatAdminDraft'
 import { Changed, Money, Part, Tells, useNow, ValueButton } from '@/components/WeatAdminParts'
 import { Badge } from '@/components/ui/badge'
@@ -205,7 +206,8 @@ function StockForm({ shop, kind, n, onDone }: { shop: string; kind: GearKind; n:
     validators: { onChange: STOCK_SCHEMA },
     onSubmit: async ({ value }) => {
       setHasFailed(false)
-      const res = await fetch(`/api/weat/shops/${shop}/stock`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, n: +value.n }) }).catch(() => null)
+      const res = await sendAdmin(`/api/weat/shops/${shop}/stock`, { kind, n: +value.n })
+      if (res === undefined) return
       if (!res?.ok) return setHasFailed(true)
       await reload()
       onDone()

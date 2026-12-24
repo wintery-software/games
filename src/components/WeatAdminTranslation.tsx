@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 
+import { sendAdmin } from '@/components/AuditReason'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
@@ -22,7 +23,8 @@ export function useTranslation(isOn: boolean) {
   /** How far this machine's clock is behind the server's (ms). */
   const behind = useRef(0)
   const ask = useCallback(async (act?: TranslationAct) => {
-    const res = await fetch('/api/weat/translation', { cache: 'no-store', ...(act && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(act) }) }).catch(() => null)
+    const res = act ? await sendAdmin('/api/weat/translation', act) : await fetch('/api/weat/translation', { cache: 'no-store' }).catch(() => null)
+    if (res === undefined) return
     const got = res?.ok ? ((await res.json()) as Translation) : null
     if (got) behind.current = got.now - Date.now()
     if (got) setNow(got)

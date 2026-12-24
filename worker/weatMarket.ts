@@ -13,11 +13,10 @@ import { economyDefault, EVERYWHERE } from '../src/weat/economy'
 import { CHANGE_MOST, FOLLOWED, type MarketRow, type Month, monthText, nextValue, type Series } from '../src/weat/market'
 import type { GearKind } from '../src/weat/gear'
 import { isAdmin } from './admin'
-import { logIf } from './adminLog'
+import { type Act, actOf, audited, noReason, systemAct } from './audit'
 import type { User } from './auth'
 import { SYSTEM_ID } from './system'
-import { changeEconomy, type EconomyEnv, tellEconomy } from './weatEconomy'
-import { gearTold } from './weatNames'
+import { changeEconomy, economyDefaultsOf, type EconomyEnv, tellEconomy } from './weatEconomy'
 
 const BLS_URL = 'https://api.bls.gov/publicAPI/v1/timeseries/data/'
 /** So many at a time it tells of, to one who has no key. */
@@ -56,15 +55,14 @@ const isWaiting = <R extends MarketRow>(r: R): r is R & Waiting => r.nextMonth !
 const shareOf = (r: Waiting) => Math.abs(r.nextLevel / r.level - 1)
 
 /** Changes these prices as their indexes have moved; whether they were. */
-const take = (db: D1Database, by: string, rows: readonly Waiting[]) =>
+const take = (db: D1Database, act: Act, rows: readonly Waiting[]) =>
   changeEconomy(
     db,
-    by,
+    act,
     true,
     rows.map((r) => ({ place: EVERYWHERE, item: r.item, value: nextValue(r), was: r.value })),
     {
       isHeld: false,
-      why: `依据 ${[...new Set(rows.map((r) => r.nextMonth))].sort().map(monthText).join('、')}物价：`,
       also: (isMade, asked) =>
         db.prepare(`${GOES_ON} AND (item, next_month) IN (SELECT value ->> 'item', value ->> 'nextMonth' FROM json_each(?)) AND EXISTS (${isMade})`).bind(JSON.stringify(rows), asked),
     },
@@ -74,7 +72,7 @@ const take = (db: D1Database, by: string, rows: readonly Waiting[]) =>
 export async function followMarket(env: EconomyEnv) {
   const newest = await readIndexes([...new Set(Object.values(FOLLOWED))])
   const read = Object.entries(FOLLOWED).flatMap(([item, series]) => (newest.has(series) ? [{ item, series, ...newest.get(series)! }] : []))
-  await env.DB.batch([
+  await audited(env.DB, await systemAct(env, 'schedule', '更新美国劳工统计局发布的物价指数'), [
     // (A thing that is new here, or goes by another index than it did, goes by this month from now on.)
     env.DB.prepare(
       `INSERT INTO weat_market (item, series, month, level, read_at)
@@ -93,42 +91,40 @@ export async function followMarket(env: EconomyEnv) {
   const waiting = (await rowsOf(env.DB)).filter(isWaiting)
   const now = waiting.filter((r) => shareOf(r) <= CHANGE_MOST)
   // (Should one have been changed since it was looked at, all of them wait for the next time.)
-  const isTaken = now.length > 0 && (await take(env.DB, SYSTEM_ID, now))
+  const months = [...new Set(now.map((r) => r.nextMonth))].sort().map(monthText).join('、')
+  const isTaken = now.length > 0 && (await take(env.DB, await systemAct(env, 'schedule', `依据 ${months}物价`), now))
   if (isTaken) await tellEconomy(env)
   return { changed: isTaken ? now.length : 0, waiting: waiting.length - (isTaken ? now.length : 0) }
 }
 
 /** What an admin decides of one thing; whether there was still anything to. */
-async function decide(env: EconomyEnv, by: string, { act, item, month }: { act?: unknown; item: GearKind; month?: unknown }): Promise<boolean> {
+async function decide(env: EconomyEnv, why: Act, { act, item, month }: { act?: unknown; item: GearKind; month?: unknown }): Promise<boolean> {
   const db = env.DB
-  const done = async (what: string, isSo: string, args: unknown[], ...then: D1PreparedStatement[]) => {
-    const [log] = await db.batch([logIf(db, { by, task: 'market', detail: `${gearTold(item)}：${what}`, at: Date.now() }, isSo, ...args), ...then])
-    return log.meta.changes > 0
-  }
   if (act === 'take') {
     const row = (await rowsOf(db)).filter(isWaiting).find((r) => r.item === item && r.nextMonth === month)
-    if (!row || !(await take(db, by, [row]))) return false
+    if (!row || !(await take(db, why, [row]))) return false
     await tellEconomy(env)
     return true
   }
-  if (act === 'leave' && typeof month === 'string') {
-    return done(`忽略 ${monthText(month)}物价`, 'SELECT 1 FROM weat_market WHERE item = ? AND next_month = ?', [item, month], db.prepare(`${GOES_ON} AND item = ? AND next_month = ?`).bind(item, month))
-  }
+  const goesOn = db.prepare(`${GOES_ON} AND item = ?1 AND (?2 IS NULL OR next_month = ?2) RETURNING item`)
+  if (act === 'leave' && typeof month === 'string') return (await audited(db, why, [goesOn.bind(item, month)]))[0].results.length > 0
   if (act !== 'follow' && act !== 'hold') return false
-  const isHeld = act === 'hold' ? 1 : 0
+  const isHeld = act === 'hold'
   const preset = economyDefault(EVERYWHERE, item)
-  // (Followed again, it goes on from what it costs now.)
-  return done(
-    isHeld ? '停止跟随' : '开始跟随',
-    'SELECT 1 WHERE EXISTS (SELECT 1 FROM weat_economy WHERE place = ? AND item = ? AND is_held) <> ?',
-    [EVERYWHERE, item, isHeld],
-    // (Held at what it is by default, it has a row that says so; followed again, it needs none.)
-    isHeld
-      ? db.prepare('INSERT INTO weat_economy (place, item, value, is_held, set_by, set_at) VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT (place, item) DO UPDATE SET is_held = 1').bind(EVERYWHERE, item, preset, by, Date.now())
-      : db.prepare('UPDATE weat_economy SET is_held = 0 WHERE place = ? AND item = ?').bind(EVERYWHERE, item),
-    db.prepare('DELETE FROM weat_economy WHERE place = ? AND item = ? AND NOT is_held AND value IS ?').bind(EVERYWHERE, item, preset),
-    db.prepare(`${GOES_ON} AND item = ?`).bind(item),
+  // (Held at what it is by default, it has a row that says so; followed again, it needs none, and goes on from what it costs now.)
+  const [held] = await audited(
+    db,
+    why,
+    [
+      isHeld
+        ? db.prepare('INSERT INTO weat_economy (place, item, value, is_held, set_by, set_at) VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT (place, item) DO UPDATE SET is_held = 1 WHERE NOT is_held RETURNING item').bind(EVERYWHERE, item, preset, why.actor, why.at)
+        : db.prepare('UPDATE weat_economy SET is_held = 0 WHERE place = ? AND item = ? AND is_held RETURNING item').bind(EVERYWHERE, item),
+      db.prepare('DELETE FROM weat_economy WHERE place = ? AND item = ? AND NOT is_held AND value IS ?').bind(EVERYWHERE, item, preset),
+      goesOn.bind(item, null),
+    ],
+    economyDefaultsOf([{ place: EVERYWHERE, item }]),
   )
+  return held.results.length > 0
 }
 
 /** The answer to `request`, or null if it is not about this. */
@@ -150,5 +146,7 @@ export async function handleWeatMarket(request: Request, env: EconomyEnv, by: Us
   }
   if (!canEdit) return Response.json({ error: 'admin' }, { status: 403 })
   if (typeof asked.item !== 'string' || !Object.hasOwn(FOLLOWED, asked.item)) return Response.json({ error: 'item' }, { status: 400 })
-  return (await decide(env, by.id, { ...asked, item: asked.item as GearKind })) ? Response.json({ ok: true }) : Response.json({ error: 'changed' }, { status: 409 })
+  const why = await actOf(request, env, by)
+  if (!why) return noReason()
+  return (await decide(env, why, { ...asked, item: asked.item as GearKind })) ? Response.json({ ok: true }) : Response.json({ error: 'changed' }, { status: 409 })
 }

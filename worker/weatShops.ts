@@ -17,10 +17,9 @@ import { isNamed, NAME_MOST, NAMED, type ShopName, type ShopNames } from '../src
 import { shopOf, STOCK_MOST } from '../src/weat/shops'
 import type { Rises } from '../src/weat/zones'
 import { isAdmin } from './admin'
-import { logged, logIf } from './adminLog'
+import { actOf, audited, noReason } from './audit'
 import type { User } from './auth'
 import { type EconomyEnv, tellEconomy } from './weatEconomy'
-import { gearTold, placeTold } from './weatNames'
 
 export type PlaceNamed = { id: string } & ShopName
 export type ShopsNow = { shops: (ShopNow & ShopName)[]; places: PlaceNamed[]; online: number; rises: Rises; canEdit: boolean }
@@ -35,7 +34,6 @@ const nameOf = (v: unknown): ShopName | null => {
   const { zh, other } = (v ?? {}) as Partial<Record<keyof ShopName, unknown>>
   return isName(zh) && isName(other) ? { zh, other } : null
 }
-const nameTold = (id: string, { zh, other }: ShopName) => [zh ?? `${placeTold(id)}（默认）`, other].filter(Boolean).join(' / ')
 
 /** The answer to `request`, or null if it is not about this. */
 export async function handleWeatShops(request: Request, env: EconomyEnv, user: User): Promise<Response | null> {
@@ -54,22 +52,20 @@ export async function handleWeatShops(request: Request, env: EconomyEnv, user: U
   const shop = shopOf(id)
   if (!(isStock ? shop : shop || isNamed(id)) || request.method !== (isStock ? 'POST' : 'PUT')) return new Response('Not found', { status: 404 })
   const asked = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
-  const at = Date.now()
-  const names = await shopNamesKept(env.DB)
+  const act = await actOf(request, env, user)
+  if (!act) return noReason()
   if (isStock && shop) {
     const { kind, n } = asked
     if (!isGear(kind) || !Number.isInteger(n) || (n as number) < 0 || (n as number) > STOCK_MOST) return Response.json({ error: 'stock' }, { status: 400 })
-    await logged(env.DB, { by: user.id, task: 'shop', detail: `${placeTold(shop.id, names)}：${gearTold(kind)} 库存设为 ${n}`, at }, () => world().setStock(shop, kind, n as number))
+    await world().setStock(shop, kind, n as number, act)
     return Response.json({ ok: true })
   }
   const [name, was] = [nameOf(asked.name), nameOf(asked.was)]
   if (!name || !was) return Response.json({ error: 'name' }, { status: 400 })
-  const isStill = 'SELECT 1 FROM weat_shops WHERE id = ? AND name IS ? AND name_other IS ?'
-  const done = await env.DB.batch([
-    logIf(env.DB, { by: user.id, task: 'shop', detail: `名称：${nameTold(id, was)} → ${nameTold(id, name)}`, at }, isStill, id, was.zh, was.other),
+  const [done] = await audited(env.DB, act, [
     env.DB.prepare('UPDATE weat_shops SET name = ?, name_other = ? WHERE id = ? AND name IS ? AND name_other IS ? RETURNING id').bind(name.zh, name.other, id, was.zh, was.other),
   ])
-  if (!done[1].results.length) return Response.json({ error: 'changed' }, { status: 409 })
+  if (!done.results.length) return Response.json({ error: 'changed' }, { status: 409 })
   await tellEconomy(env)
   return Response.json({ ok: true })
 }

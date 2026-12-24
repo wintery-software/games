@@ -4,12 +4,13 @@
 //
 //   POST /api/reports              { screen, kinds, text, facts }: kept: { id }; 400 if it says nothing or is too
 //                                  big, 429 past REPORTS_A_DAY_MAX in a day
-//   GET  /api/reports?open=1&before=ID   { reports: ReportRead[] }, newest first, REPORTS_PAGE at a time (open: those not
-//                                  dealt with yet); 403 for anyone but an admin
+//   GET  /api/reports?open=1&time=3h&before=ID   { reports: ReportRead[] }, newest first, REPORTS_PAGE at a time (open: those not
+//                                  dealt with yet; time: those of then, src/shared/timeRange.ts); 403 for anyone but an admin
 //   POST /api/reports/:id          { isDone }: { ok }; 403 for anyone but an admin
 
 import { kindsOf, type Network, REPORT_BYTES_MAX, REPORTS_PAGE, REPORTS_A_DAY_MAX, textOf, type ReportFacts, type ReportRead } from '../src/shared/report'
-import { logIf } from './adminLog'
+import { stretchAsked } from '../src/shared/timeRange'
+import { actOf, audited, noReason } from './audit'
 import { isAdmin, type AdminEnv } from './admin'
 import type { User } from './auth'
 
@@ -82,11 +83,12 @@ export async function handleReports(request: Request, env: AdminEnv, user: User)
   if (id === null && request.method === 'GET') {
     const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER
     const open = url.searchParams.get('open') === '1'
+    const { from, to } = stretchAsked(url)
     const { results } = await env.DB.prepare(
       `SELECT r.id, r.user_id, u.name, r.screen, r.kinds, r.text, r.facts, r.ip, r.network, r.created_at, r.is_done FROM reports r LEFT JOIN users u ON u.id = r.user_id
-       WHERE r.id < ?1 ${open ? 'AND r.is_done = 0' : ''} ORDER BY r.id DESC LIMIT ?2`,
+       WHERE r.id < ?1 AND r.created_at >= ?3 AND r.created_at < ?4 ${open ? 'AND r.is_done = 0' : ''} ORDER BY r.id DESC LIMIT ?2`,
     )
-      .bind(before, REPORTS_PAGE)
+      .bind(before, REPORTS_PAGE, from, to)
       .all<Row>()
     return Response.json({ reports: results.map(read) })
   }
@@ -94,10 +96,9 @@ export async function handleReports(request: Request, env: AdminEnv, user: User)
     const { isDone } = ((await request.json().catch(() => null)) ?? {}) as { isDone?: unknown }
     if (typeof isDone !== 'boolean') return Response.json({ error: 'isDone' }, { status: 400 })
     const is = isDone ? 1 : 0
-    const [, { results }] = await env.DB.batch([
-      logIf(env.DB, { by: user.id, task: isDone ? 'reportDone' : 'reportOpen', detail: `反馈 ${id}`, at: Date.now() }, 'SELECT 1 FROM reports WHERE id = ? AND is_done <> ?', id, is),
-      env.DB.prepare('UPDATE reports SET is_done = ? WHERE id = ? RETURNING id').bind(is, id),
-    ])
+    const act = await actOf(request, env, user)
+    if (!act) return noReason()
+    const [{ results }] = await audited(env.DB, act, [env.DB.prepare('UPDATE reports SET is_done = ? WHERE id = ? RETURNING id').bind(is, id)])
     if (!results.length) return new Response('Not found', { status: 404 })
     return Response.json({ ok: true })
   }

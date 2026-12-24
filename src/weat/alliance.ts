@@ -82,7 +82,7 @@ export const contributionKey = ({ id, goal, day }: Contribution) => `${id}/${goa
 export const MODEL_DEFAULT = DEFAULTS.model
 export const MODEL_MOST = 40
 export type AllianceDay = { day: string } & GoalPoints
-export type AlliancePlayer = { id: string; name: string | null; username: string | null; today: number } & GoalPoints
+export type AlliancePlayer = { id: string; name: string | null; username: string | null; /** In the time asked for. */ lately: number } & GoalPoints
 /** `count`: of all who have added anything; `players`: those who have added the most. */
 export type AllianceNow = { model: string; points: GoalPoints; days: AllianceDay[]; players: AlliancePlayer[]; count: number; canEdit: boolean }
 

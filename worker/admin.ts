@@ -10,12 +10,16 @@
 //   GET    /api/admin              { isAdmin, isSuper, superAdmin: { id, name } | null, admins: Admin[] } (to an admin;
 //                                  to anyone else { isAdmin: false, isSuper: false, superAdmin: null, admins: [] })
 //   GET    /api/admin/users?q=     to the super admin: { users: Found[] }, the accounts whose name holds q, or whose id or username is q
-//   GET    /api/admin/log?before=ID&task=TASK&about=ACCOUNT  { entries: LogEntry[] } (adminLog.ts), newest first; 403 to anyone but an admin
+//   GET    /api/admin/log?before=ID   { entries: AuditEntry[] } (audit.ts), newest first; of a time (`time`), and of what the filters
+//                                  say (src/shared/audit.ts, AUDIT_FILTERS); 403 to anyone but an admin
+//   GET    /api/admin/log/choices  AuditChoices: what each filter may be, given the others
 //   POST   /api/admin/admins       { id }: to the super admin, that account made an admin: { ok }; 404 if there is none
 //   DELETE /api/admin/admins/:id   to the super admin, that one an admin no longer: { ok }
 //   (On a local server the last two are 409: the ranks there are the usernames.)
 
-import { accountTold, logIf, readLog } from './adminLog'
+import { AUDIT_FILTERS, type AuditAsked } from '../src/shared/audit'
+import { stretchAsked } from '../src/shared/timeRange'
+import { actOf, auditChoices, audited, noReason, readAudit } from './audit'
 import type { AuthEnv, User } from './auth'
 import { SYSTEM_ID } from './system'
 
@@ -26,6 +30,8 @@ export type Found = { id: string; username: string; name: string; createdAt: num
 const FOUND_MAX = 20
 
 export interface AdminEnv extends AuthEnv {
+  /** (For what the site is running: audit.ts.) */
+  ASSETS?: Fetcher
   /** The super admin's account, by its id. */
   SUPER_ADMIN_ID?: string
 }
@@ -48,12 +54,6 @@ export async function isAdmin(env: AdminEnv, user: User | null) {
   return !!(await env.DB.prepare('SELECT 1 FROM admins WHERE user_id = ?').bind(user.id).first())
 }
 
-/** An account as the log names it; null if there is none. */
-const toldOf = async (env: AdminEnv, id: string) => {
-  const user = await env.DB.prepare('SELECT name, username FROM users WHERE id = ?').bind(id).first<{ name: string; username: string }>()
-  return user && accountTold(user)
-}
-
 /** The admin screen's answer to `request`, or null if it is not its. */
 export async function handleAdmin(request: Request, env: AdminEnv, user: User): Promise<Response | null> {
   const url = new URL(request.url)
@@ -73,9 +73,11 @@ export async function handleAdmin(request: Request, env: AdminEnv, user: User): 
       .all<Admin>()
     return Response.json({ isAdmin: true, isSuper: isSuperAdmin(env, user), superAdmin, admins: results })
   }
-  if (part === 'log' && !id && request.method === 'GET') {
+  if (part === 'log' && (!id || id === 'choices') && request.method === 'GET') {
     if (!(await isAdmin(env, user))) return Response.json({ error: 'admin' }, { status: 403 })
-    return Response.json({ entries: await readLog(env.DB, Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER, url.searchParams.get('task'), url.searchParams.get('about')) })
+    const asked = Object.fromEntries(AUDIT_FILTERS.flatMap((f) => (url.searchParams.has(f) ? [[f, url.searchParams.get(f)!]] : []))) as AuditAsked
+    if (id) return Response.json(await auditChoices(env.DB, asked, stretchAsked(url)))
+    return Response.json({ entries: await readAudit(env.DB, asked, stretchAsked(url), Number(url.searchParams.get('before')) || undefined) })
   }
   if (!isSuperAdmin(env, user)) return Response.json({ error: 'super' }, { status: 403 })
   if (part === 'users' && !id && request.method === 'GET') {
@@ -97,21 +99,17 @@ export async function handleAdmin(request: Request, env: AdminEnv, user: User): 
   if (part === 'admins' && !id && request.method === 'POST') {
     const { id: who } = ((await request.json().catch(() => null)) ?? {}) as { id?: unknown }
     if (typeof who !== 'string') return Response.json({ error: 'id' }, { status: 400 })
-    const told = who === SYSTEM_ID ? null : await toldOf(env, who)
-    if (!told) return new Response('Not found', { status: 404 })
-    const at = Date.now()
+    if (who === SYSTEM_ID || !(await env.DB.prepare('SELECT 1 FROM users WHERE id = ?').bind(who).first())) return new Response('Not found', { status: 404 })
+    const act = await actOf(request, env, user)
+    if (!act) return noReason()
     // (The account can't be deleted between the check and the insert.)
-    await env.DB.batch([
-      logIf(env.DB, { by: user.id, task: 'adminAdded', detail: told, at }, 'SELECT 1 FROM users u WHERE id = ? AND NOT EXISTS (SELECT 1 FROM admins WHERE user_id = u.id)', who),
-      env.DB.prepare('INSERT INTO admins (user_id, added_by, added_at) SELECT id, ?2, ?3 FROM users WHERE id = ?1 ON CONFLICT (user_id) DO NOTHING').bind(who, user.id, at),
-    ])
+    await audited(env.DB, act, [env.DB.prepare('INSERT INTO admins (user_id, added_by, added_at) SELECT id, ?2, ?3 FROM users WHERE id = ?1 ON CONFLICT (user_id) DO NOTHING').bind(who, user.id, act.at)])
     return Response.json({ ok: true })
   }
   if (part === 'admins' && id && request.method === 'DELETE') {
-    await env.DB.batch([
-      logIf(env.DB, { by: user.id, task: 'adminRemoved', detail: (await toldOf(env, id)) ?? id, at: Date.now() }, 'SELECT 1 FROM admins WHERE user_id = ?', id),
-      env.DB.prepare('DELETE FROM admins WHERE user_id = ?').bind(id),
-    ])
+    const act = await actOf(request, env, user)
+    if (!act) return noReason()
+    await audited(env.DB, act, [env.DB.prepare('DELETE FROM admins WHERE user_id = ?').bind(id)])
     return Response.json({ ok: true })
   }
   return new Response('Not found', { status: 404 })

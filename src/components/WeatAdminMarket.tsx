@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 
+import { sendAdmin } from '@/components/AuditReason'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
@@ -30,7 +31,8 @@ function Market() {
   useEffect(() => void load(), [load])
   const act = async (what: MarketAct) => {
     setIsBusy(true)
-    const res = await fetch('/api/weat/market', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(what) }).catch(() => null)
+    const res = await sendAdmin('/api/weat/market', what)
+    if (res === undefined) return setIsBusy(false)
     setTrouble(res?.ok ? '' : res?.status === 409 ? '内容已在其他页面修改' : '保存失败')
     await load()
     setIsBusy(false)

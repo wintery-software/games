@@ -3,7 +3,7 @@
 
 import { beforeEach, describe, expect, test } from 'vitest'
 
-import { d1, migrated } from './d1'
+import { d1, migrated, WHY } from './d1'
 
 import { handleAdmin } from '../worker/admin'
 import type { AuthEnv, User } from '../worker/auth'
@@ -26,7 +26,7 @@ const facts: ReportFacts = { game: { screen: '/flash/orbox-b/', level: 3 }, devi
 
 const call = async (user: User, method: string, path = '', body?: unknown) => {
   const r = await handleReports(
-    new Request(`http://x/api/reports${path}`, { method, headers: { 'CF-Connecting-IP': '203.0.113.7' }, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) }),
+    new Request(`http://x/api/reports${path}`, { method, headers: { 'CF-Connecting-IP': '203.0.113.7', ...WHY }, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) }),
     env,
     user,
   )
@@ -63,6 +63,8 @@ describe('reports', () => {
     expect((await call(reader, 'POST', `/${a.id}`, { isDone: true })).status).toBe(200)
     expect(((await call(reader, 'GET', '?open=1')).json.reports as ReportRead[]).map((r) => r.id)).toEqual([b.id])
     expect(((await call(reader, 'GET', `?before=${b.id}`)).json.reports as ReportRead[]).map((r) => [r.id, r.isDone])).toEqual([[a.id, true]])
+    expect((await call(reader, 'GET', '?time=1h')).json.reports).toHaveLength(2)
+    expect((await call(reader, 'GET', `?time=1-${a.createdAt}`)).json.reports).toEqual([])
   })
 
   test('at most REPORTS_A_DAY_MAX a day from one account', async () => {
@@ -82,7 +84,7 @@ describe('reports', () => {
 })
 
 const admin = async (user: User, method: string, path = '', body?: unknown) => {
-  const r = await handleAdmin(new Request(`http://x/api/admin${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) }), env, user)
+  const r = await handleAdmin(new Request(`http://x/api/admin${path}`, { method, headers: WHY, body: body === undefined ? undefined : JSON.stringify(body) }), env, user)
   return { status: r!.status, json: (await r!.json().catch(() => null)) as Record<string, unknown> }
 }
 

@@ -1,7 +1,7 @@
 // What was changed of the numbers of Weat's economy (src/weat/economy.ts), in the database, one row each; all else is as by
-// default, and what is as by default again has no row. Whoever changes one does it by the
-// same act, `changeEconomy`, and only as far as it is theirs: a shop's owner their own shop's prices; an admin any; the
-// site itself (`system`) any that no person has set. Once changed, the world hears of it, and tells every page in it.
+// default, and what is as by default again has no row. Whoever changes one does it by the same act, `changeEconomy`, and only
+// as far as it is theirs: a shop's owner their own shop's prices; an admin any; the site itself (`system`) any that no person
+// has set. Once changed, the world hears of it, and tells every page in it.
 //
 //   GET  /api/weat/economy   { rows: EconomyKept[], canEdit }: to an admin all that was changed; to anyone else none
 //   POST /api/weat/economy   { changes: EconomyChange[] }: all of them made, or none: { ok }; 400 if one is none that may
@@ -10,50 +10,21 @@
 //
 // Asked for by a player signed in, or by a script that acts as `system` (system.ts).
 
-import { ECONOMY_PLACES, economyTextOf, fieldOf, isEconomyValue, soldIn } from '../src/weat/economyFields'
-import { type Economy, type EconomyChange, economyDefault, economyFrom, type EconomyItem, type EconomyKept, type EconomyRow, EVERYWHERE, HOURS } from '../src/weat/economy'
-import type { GearKind } from '../src/weat/gear'
+import { fieldOf, isEconomyValue } from '../src/weat/economyFields'
+import { type Economy, type EconomyChange, economyDefault, economyFrom, type EconomyItem, type EconomyKept, type EconomyRow } from '../src/weat/economy'
 import { FIRST_AREA } from '../src/weat/grid'
-import type { ShopNames } from '../src/weat/shopNames'
 import { isAdmin, type AdminEnv } from './admin'
-import { logIf } from './adminLog'
+import { type Act, actOf, audited, noReason } from './audit'
 import type { User } from './auth'
 import { SYSTEM_ID } from './system'
 import type { WeatArea } from './weat'
-import { gearTold, placeTold } from './weatNames'
-import { shopNamesKept } from './weatShops'
 
 export async function economyKept(db: D1Database): Promise<Economy> {
   return economyFrom((await db.prepare('SELECT place, item, value FROM weat_economy').all<EconomyRow>()).results)
 }
 
-const valueTold = (item: EconomyItem, v: number | null) => (v === null ? '未设定' : economyTextOf(item, v) + (fieldOf(item).isShare ? '%' : ''))
-const changeTold = ({ item, value, was }: { item: EconomyItem } & EconomyChange) => {
-  const { name = gearTold(item as GearKind), isSwitch } = fieldOf(item)
-  if (item === 'shop/isOpen') return value ? '恢复营业' : '暂停营业'
-  return isSwitch ? `${name} ${value ? '开启' : '关闭'}` : `${name} ${valueTold(item, was)} → ${valueTold(item, value)}`
-}
-const isOne = (all: readonly unknown[]) => new Set(all).size === 1
-/** The changes of one place, in words: what it now sells, and no longer, each as one; and all the days as one, if they are alike. */
-function placeChangesTold(changes: readonly ({ item: EconomyItem } & EconomyChange)[]) {
-  const sold = ([['上架', 1], ['下架', 0]] as const).flatMap(([name, to]) => {
-    const kinds = changes.flatMap((c) => (soldIn(c.item) && c.value === to ? [gearTold(soldIn(c.item)!)] : []))
-    return kinds.length ? [`${name} ${kinds.join('、')}`] : []
-  })
-  const days = changes.filter((c) => (HOURS as readonly string[]).includes(c.item))
-  const isEveryDay = days.length === HOURS.length && isOne(days.map((d) => d.value)) && isOne(days.map((d) => d.was))
-  const others = changes.filter((c) => !soldIn(c.item) && !(isEveryDay && days.includes(c)))
-  const told = [...(isEveryDay ? [`每日 ${valueTold(days[0].item, days[0].was)} → ${valueTold(days[0].item, days[0].value)}`] : []), ...others.map(changeTold)].join('、')
-  return [...sold, told].filter(Boolean)
-}
-/** What was changed, in words, by where it holds. */
-const told = (changes: readonly EconomyChange[], names: ShopNames) =>
-  ECONOMY_PLACES.map((place) => {
-    const here = placeChangesTold(changes.filter((c) => c.place === place).map((c) => ({ ...c, item: c.item as EconomyItem })))
-    return here.length ? `${place === EVERYWHERE ? '' : `${placeTold(place, names)}：`}${here.join('，')}` : ''
-  })
-    .filter(Boolean)
-    .join('；')
+/** What each of these is by default, as the audit log asks for it (migrations/0033). */
+export const economyDefaultsOf = (changes: readonly Pick<EconomyChange, 'place' | 'item'>[]) => Object.fromEntries(changes.map(({ place, item }) => [`${place}/${item}`, economyDefault(place, item as EconomyItem)]))
 
 /** The changes, of the one argument: `{ by, isAll, changes }` as JSON; `preset`: what each is by default. */
 const ASKED = `asked AS (SELECT ? AS json),
@@ -67,35 +38,36 @@ const MAY = `SELECT 1 FROM asked WHERE NOT EXISTS (
 
 /**
  * Makes all of the changes, or none; whether they were. `isAll`: whoever makes them may set any, not only what is their
- * shop's. `isHeld`: they are then not for `system` to change. `why`: what the log tells before them. `also`: what else is
+ * shop's. `isHeld`: they are then not for `system` to change. `also`: what else is
  * so once they are made, in the same transaction, given the query that finds something only if they are, and its argument.
  */
 export async function changeEconomy(
   db: D1Database,
-  by: string,
+  act: Act,
   isAll: boolean,
   changes: readonly EconomyChange[],
-  { isHeld = by !== SYSTEM_ID, why = '', also }: { isHeld?: boolean; why?: string; also?: (isMade: string, asked: string) => D1PreparedStatement } = {},
+  { isHeld = act.actor !== SYSTEM_ID, also }: { isHeld?: boolean; also?: (isMade: string, asked: string) => D1PreparedStatement } = {},
 ): Promise<boolean> {
-  const asked = JSON.stringify({ by, isAll, changes: changes.map((c) => ({ ...c, preset: economyDefault(c.place, c.item as EconomyItem) })) })
-  const at = Date.now()
-  const names = await shopNamesKept(db)
-  const isMade = `WITH ${ASKED} ${MAY}`
-  const done = await db.batch([
-    logIf(db, { by, task: 'economy', detail: why + told(changes, names), at }, isMade, asked),
-    ...(also ? [also(isMade, asked)] : []),
-    db
-      .prepare(
-        `WITH ${ASKED}
-         INSERT INTO weat_economy (place, item, value, is_held, set_by, set_at)
-         SELECT place, item, value, ? AND value IS NOT preset, ?, ? FROM c WHERE EXISTS (${MAY})
-         ON CONFLICT (place, item) DO UPDATE SET value = excluded.value, is_held = excluded.is_held, set_by = excluded.set_by, set_at = excluded.set_at
-         RETURNING item`,
-      )
-      .bind(asked, isHeld ? 1 : 0, by, at),
-    // (Only what was written just now.)
-    db.prepare(`WITH ${ASKED} DELETE FROM weat_economy WHERE set_by = ? AND set_at = ? AND (place, item) IN (SELECT place, item FROM c WHERE value IS preset)`).bind(asked, by, at),
-  ])
+  const asked = JSON.stringify({ by: act.actor, isAll, changes: changes.map((c) => ({ ...c, preset: economyDefault(c.place, c.item as EconomyItem) })) })
+  const done = await audited<{ item: string }>(
+    db,
+    act,
+    [
+      ...(also ? [also(`WITH ${ASKED} ${MAY}`, asked)] : []),
+      db
+        .prepare(
+          `WITH ${ASKED}
+           INSERT INTO weat_economy (place, item, value, is_held, set_by, set_at)
+           SELECT place, item, value, ? AND value IS NOT preset, ?, ? FROM c WHERE EXISTS (${MAY})
+           ON CONFLICT (place, item) DO UPDATE SET value = excluded.value, is_held = excluded.is_held, set_by = excluded.set_by, set_at = excluded.set_at
+           RETURNING item`,
+        )
+        .bind(asked, isHeld ? 1 : 0, act.actor, act.at),
+      // (Only what was written just now.)
+      db.prepare(`WITH ${ASKED} DELETE FROM weat_economy WHERE set_by = ? AND set_at = ? AND (place, item) IN (SELECT place, item FROM c WHERE value IS preset)`).bind(asked, act.actor, act.at),
+    ],
+    economyDefaultsOf(changes),
+  )
   return done.at(-2)!.results.length > 0
 }
 
@@ -130,7 +102,9 @@ export async function handleWeatEconomy(request: Request, env: EconomyEnv, by: U
     const { results } = await env.DB.prepare('SELECT id FROM weat_shops WHERE owner_id = ?').bind(id).all<{ id: string }>()
     if (!changes.every((c) => fieldOf(c.item as EconomyItem).mayOwn && results.some((s) => s.id === c.place))) return Response.json({ error: 'owner' }, { status: 403 })
   }
-  if (!(await changeEconomy(env.DB, id, isAll, changes))) return Response.json({ error: 'changed' }, { status: 409 })
+  const act = await actOf(request, env, by)
+  if (!act) return noReason()
+  if (!(await changeEconomy(env.DB, act, isAll, changes))) return Response.json({ error: 'changed' }, { status: 409 })
   await tellEconomy(env)
   return Response.json({ ok: true })
 }

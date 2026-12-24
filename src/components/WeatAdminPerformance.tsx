@@ -2,26 +2,25 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { cn } from 'cn'
 
 import { PageActions } from '@/components/AdminShell'
+import { type TimeOffer, TimeRangePicker, useTimeRange } from '@/components/TimeRangePicker'
 import { Badge } from '@/components/ui/badge'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Figure, Figures, Leveled, Part, Tells, Unknown, useNow } from '@/components/WeatAdminParts'
 import { bytesText, countText, LineOf, msText, percentText } from '@/components/WeatAdminPerformanceChart'
 import { type Cloud, WeatAdminUsage } from '@/components/WeatAdminUsage'
 import { NotAdmin, NotLoaded } from '@/components/WeatAdminSection'
+import { DAY_MS, timeText } from '@/shared/timeRange'
 import { PART_SIZE } from '@/weat/grid'
-import { HEAP_MOST, levelOf, type PartNow, type Performance, type PerformanceEvent, type Point, type Range, RANGES, STALL_MS, TICK_MS } from '@/weat/performance'
+import { HEAP_MOST, HOURS_KEPT_DAYS, levelOf, type PartNow, type Performance, type PerformanceEvent, type Point, STALL_MS, TICK_MS } from '@/weat/performance'
 
 // How the server that runs the world does (worker/weatPerformance.ts), on Weat's admin page (WeatAdmin.tsx): what it
 // measured of itself, now and over the last days, and what the Cloudflare account has used of its quotas. What cannot
 // be known where the server runs is told to be so.
 
-const RANGE_NAMES: Record<Range, string> = { live: '实时', hour: '1 小时', day: '24 小时', month: '30 天' }
+const TIME: TimeOffer = { first: { name: '实时' }, keptDays: HOURS_KEPT_DAYS }
 /** Asked for again so often: as the world goes on, and otherwise. (To ask keeps the world loaded, which counts on Cloudflare.) */
 const LIVE_MS = 5000
 const ELSE_MS = 60_000
 const USAGE_MS = 5 * 60_000
-
-type Got = { range: Range; now: Performance }
 
 /** Asks for something as the page is opened, then again and again while it is looked at. `after`: how long from one answer to the next. */
 function useAsked<T>(url: string, isOpen: boolean, after: (got: T | null) => number) {
@@ -58,24 +57,16 @@ const seldom = () => ELSE_MS
 const nextUsage = () => USAGE_MS
 
 export function WeatAdminPerformance({ isOpen }: { isOpen: boolean }) {
-  const [range, setRange] = useState<Range>('live')
-  const { got, trouble, again } = useAsked<Performance>(`${ASK}?range=${range}`, isOpen, range === 'live' ? nextLook : seldom)
+  const range = useTimeRange(TIME)
+  const { got, trouble, again } = useAsked<Performance>(range ? `${ASK}?time=${timeText(range)}` : ASK, isOpen, range ? seldom : nextLook)
   const cloud = useAsked<Exclude<Cloud, null>>(`${ASK}/cloudflare`, isOpen, nextUsage).got?.value ?? null
   if (!got) return trouble === 'stranger' ? <NotAdmin /> : trouble && <NotLoaded onAgain={again} />
-  // (Until the answer for another range is there, the last one stays.)
-  const shown = new URLSearchParams(got.url.split('?')[1]).get('range') as Range
   return (
     <>
       <PageActions>
-        <ToggleGroup aria-label="时间范围" value={[range]} onValueChange={([to]) => to && setRange(to as Range)} variant="outline" size="sm" spacing={0}>
-          {Object.entries(RANGE_NAMES).map(([id, name]) => (
-            <ToggleGroupItem key={id} value={id} className="max-sm:px-2">
-              {name}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+        <TimeRangePicker offer={TIME} />
       </PageActions>
-      <Shown got={{ range: shown, now: got.value }} cloud={cloud} isLost={trouble === 'failed'} />
+      <Shown now={got.value} cloud={cloud} isLost={trouble === 'failed'} />
       <WeatAdminUsage cloud={cloud} />
     </>
   )
@@ -90,11 +81,11 @@ const dateText = new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'nume
 const aSecond = (n: number, { s }: Point) => (s ? n / s : 0)
 const aMinute = (n: number | null, p: Point) => (n === null ? null : aSecond(n, p) * 60)
 
-function Shown({ got: { range, now }, cloud, isLost }: { got: Got; cloud: Cloud; isLost: boolean }) {
+function Shown({ now, cloud, isLost }: { now: Performance; cloud: Cloud; isLost: boolean }) {
   const { all, counts, points, platform } = now
   const isOnCloudflare = platform === 'cloudflare'
   const told = cloud && 'world' in cloud ? cloud.world : null
-  const over = { points, to: now.now, ...RANGES[range] }
+  const over = { points, to: now.to, spanMs: now.to - now.from, stepMs: now.stepMs }
   const memory = isOnCloudflare ? (told?.memory.at(-1)?.max ?? null) : now.heap
   const memoryMost = isOnCloudflare ? (told?.memoryMost ?? HEAP_MOST) : HEAP_MOST
   const isMeasured = points.length > 0
@@ -134,9 +125,9 @@ function Shown({ got: { range, now }, cloud, isLost }: { got: Got; cloud: Cloud;
         <Part name="两拍最长间隔">
           <LineOf {...over} text={msText} limit={{ at: STALL_MS, name: '停顿' }} lines={[{ name: '最长间隔', of: (p) => p.gapMs }]} />
         </Part>
-        <Part name="内存">
+        <Part name={isOnCloudflare ? '内存（24 小时）' : '内存'}>
           {isOnCloudflare ? (
-            <LineOf points={told?.memory ?? []} to={now.now} {...RANGES.day} stepMs={15 * 60_000} text={bytesText} limit={{ at: memoryMost, name: '上限' }} lines={[{ name: '最高', of: (p) => p.max }, { name: '中位数', of: (p) => p.p50 }]} />
+            <LineOf points={told?.memory ?? []} to={now.now} spanMs={DAY_MS} stepMs={15 * 60_000} text={bytesText} limit={{ at: memoryMost, name: '上限' }} lines={[{ name: '最高', of: (p) => p.max }, { name: '中位数', of: (p) => p.p50 }]} />
           ) : (
             <LineOf {...over} text={bytesText} limit={{ at: HEAP_MOST, name: 'Cloudflare 上限' }} lines={[{ name: '内存', of: (p) => p.heap }]} />
           )}
@@ -188,7 +179,7 @@ function Shown({ got: { range, now }, cloud, isLost }: { got: Got; cloud: Cloud;
 /** Where the server runs, whether the world goes on, for how long it has been loaded, and what version it is. */
 function State({ now, isLost }: { now: Performance; isLost: boolean }) {
   const at = useNow(LIVE_MS)
-  const [version, setVersion] = useState<{ version: string; protocol: number } | null>(null)
+  const [version, setVersion] = useState<{ protocol: number; weat: { number: string; commit: string } | null } | null>(null)
   useEffect(() => {
     void fetch('/version.json', { cache: 'no-store' })
       .then(async (res) => res.ok && setVersion(await res.json()))
@@ -197,7 +188,8 @@ function State({ now, isLost }: { now: Performance; isLost: boolean }) {
   const [name, dot] = isLost ? ['连接中断', 'bg-danger'] : now.isRunning ? ['运行中', 'bg-good'] : ['无人在线', 'bg-muted-foreground']
   const told: [string, ReactNode][] = [
     ['已运行', lastedText(Math.max(0, at - now.startedAt))],
-    ['版本', version ? <code className="font-mono">{version.version}</code> : '—'],
+    ['版本', version?.weat?.number ?? '—'],
+    ['提交', version?.weat ? <code className="font-mono">{version.weat.commit.slice(0, 8)}</code> : '—'],
     ['协议', version?.protocol ?? '—'],
     ...(now.deployedAt ? [['部署于', dateText.format(new Date(now.deployedAt))] as [string, ReactNode]] : []),
   ]

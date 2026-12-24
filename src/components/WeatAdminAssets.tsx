@@ -3,8 +3,10 @@ import { useForm } from '@tanstack/react-form'
 import { Download } from 'lucide-react'
 import * as z from 'zod'
 
+import { sendAdmin } from '@/components/AuditReason'
 import { when } from '@/components/Reports'
 import { Badge } from '@/components/ui/badge'
+import { ALL_TIME, useTimeRange } from '@/components/TimeRangePicker'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -14,6 +16,7 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { Figure, Figures, Part, Tells, useNow } from '@/components/WeatAdminParts'
 import ICON_SOURCE from '@/components/weatIcons.ts?raw'
+import { stretchOf } from '@/shared/timeRange'
 import { A_DAY, ASSET_KINDS, type AssetsNow, type AssetTask, assetTold, isOver, kindOf, type Making, mayAct, SIDES, subjectOf, TASK_ACTS, TASK_STATES, type TaskAct, type TaskState, WISH_MOST } from '@/weat/assets'
 import { iconOf } from '@/weat/iconList'
 import { gearName, placeName } from '@/weat/say'
@@ -43,7 +46,7 @@ export function useSounds() {
 
 const LOOK_BUSY_MS = 8000
 const LOOK_MS = 30_000
-export type Assets = { now: AssetsNow | 'failed' | null; load: () => Promise<void>; send: (path: string, body: object, method?: string) => Promise<boolean> }
+export type Assets = { now: AssetsNow | 'failed' | null; load: () => Promise<void>; /** `reason`: why, where it is said already. False: it was refused. */ send: (path: string, body: object, how?: { method?: 'PUT'; reason?: string }) => Promise<boolean> }
 /** They are asked for again and again, whichever page is shown. */
 export function useAssets(isOn: boolean): Assets {
   const [now, setNow] = useState<Assets['now']>(null)
@@ -53,10 +56,10 @@ export function useAssets(isOn: boolean): Assets {
     setNow((was) => got ?? was ?? 'failed')
   }, [])
   const send = useCallback<Assets['send']>(
-    async (path, body, method = 'POST') => {
-      const res = await fetch(`/api/weat/assets${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null)
+    async (path, body, how) => {
+      const res = await sendAdmin(`/api/weat/assets${path}`, body, how)
       await load()
-      return !!res?.ok
+      return res === undefined || !!res?.ok
     },
     [load],
   )
@@ -81,8 +84,15 @@ export const State = ({ state }: { state: TaskState }) => (
   </Badge>
 )
 
+/** When what is over was so. */
+export function useIsThen() {
+  const range = useTimeRange(ALL_TIME)
+  const { from, to } = range ? stretchOf(range, Date.now()) : { from: 0, to: Infinity }
+  return (at: number) => at >= from && at < to
+}
 /** What is asked for: what awaits a word, what is being made, and whether that goes on by itself. */
-export function OpenTasks({ tasks, making }: AssetsNow) {
+export function OpenTasks({ tasks, making, runs }: AssetsNow) {
+  const isThen = useIsThen()
   const count = (state: TaskState) => tasks.filter((t) => t.state === state).length
   const ready = tasks.filter((t) => t.state === 'ready')
   return (
@@ -91,8 +101,8 @@ export function OpenTasks({ tasks, making }: AssetsNow) {
         <Figure name="待确认">{ready.length}</Figure>
         <Figure name="制作中">{count('making') + count('approved')}</Figure>
         <Figure name="等待">{count('waiting')}</Figure>
-        <Figure name="24 小时内已制作" note={making.isOn && `上限 ${making.aDay}`}>
-          {making.today}
+        <Figure name="制作次数" note={`已替换 ${tasks.filter((t) => t.state === 'replaced' && isThen(t.changedAt)).length}`}>
+          {runs.filter(isThen).length}
         </Figure>
       </Figures>
       {ready.map((t) => (
@@ -141,7 +151,7 @@ function useAct(id: number) {
   const [hasFailed, setHasFailed] = useState(false)
   const act = async (what: TaskAct, note?: string) => {
     setIsBusy(true)
-    setHasFailed(!(await send(`/${id}`, { act: what, note })))
+    setHasFailed(!(await send(`/${id}`, { act: what, note }, { reason: note })))
     setIsBusy(false)
   }
   return { act, isBusy, hasFailed }
@@ -232,10 +242,10 @@ function Ready({ task }: { task: AssetTask }) {
 
 /** The maker asks every few minutes: not heard of for longer, it does not run. */
 const MAKER_GONE_MS = 20 * 60_000
-function MakingPart({ making: { isOn, aDay, seenAt } }: { making: Making }) {
+function MakingPart({ making: { isOn, aDay, today, seenAt } }: { making: Making }) {
   const { send } = useContext(AssetsContext)!
   const now = useNow(30_000)
-  const set = (to: Partial<Making>) => void send('/making', { isOn, aDay, ...to }, 'PUT')
+  const set = (to: Partial<Making>) => void send('/making', { isOn, aDay, ...to }, { method: 'PUT' })
   const most = A_DAY.map((n) => ({ value: n, label: `${n} 项` }))
   return (
     <Part name="自动制作" action={<Switch aria-label="自动制作" checked={isOn} onCheckedChange={(to) => set({ isOn: to })} />}>
@@ -254,6 +264,9 @@ function MakingPart({ making: { isOn, aDay, seenAt } }: { making: Making }) {
           </SelectContent>
         </Select>
       </div>
+      <Tells name="24 小时内已使用">
+        {today} / {aDay}
+      </Tells>
       <Tells name="制作程序">{seenAt && now - seenAt < MAKER_GONE_MS ? '已连接' : '未连接'}</Tells>
     </Part>
   )
@@ -363,7 +376,7 @@ export function AssetsAsked() {
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogContent showCloseButton={false} className={DIALOG}>
         <DialogTitle>受影响的素材</DialogTitle>
-        <WishForm key={asked.cause} name="制作要求" done="加入队列" first={asked.cause} isIdle={!chosen.length} onDone={async (wish) => (await send('', { assets: chosen, wish, cause: asked.cause })) && (setIsOpen(false), true)}>
+        <WishForm key={asked.cause} name="制作要求" done="加入队列" first={asked.cause} isIdle={!chosen.length} onDone={async (wish) => (await send('', { assets: chosen, wish, cause: asked.cause }, { reason: wish })) && (setIsOpen(false), true)}>
           <ul className="flex flex-col divide-y">
             {asked.assets.map((a) => (
               <li key={a}>
