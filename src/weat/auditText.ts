@@ -48,7 +48,7 @@ const NAMES: Record<string, Record<string, string>> = {
   shop: { id: '商家', name: '中文名称', nameOther: '其他语言名称', owner: '所有者' },
   market: { series: '物价指数', level: '当前指数', nextLevel: '待确认指数' },
   alliance: { model: '模型名称' },
-    building: { value: '判定' },
+  building: { value: '判定' },
   tip: { isSynced: '同步至其他语言', by: '位置', order: '顺序', trouble: '翻译失败原因', everyHours: '翻译周期', translate: '立即翻译' },
   asset: { state: '状态', wish: '制作要求', cause: '来源', notes: '退回意见', told: '制作说明', rev: '制作提交', 'picture/before': '修改前图片', 'picture/after': '修改后图片', isOn: '自动制作', aDay: '24 小时上限' },
   luck: {
