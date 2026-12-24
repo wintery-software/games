@@ -9,11 +9,11 @@ import LAND from '@/weat/land.json'
 import { LANDMARKS } from '@/weat/landmarks'
 import { Sandbox } from '@/weat/sandbox'
 import { wayIn } from '@/weat/spot'
-import { MOST_MIN } from '@/weat/stamina'
+import { STAMINA } from '@/weat/stamina'
 import { pace } from '@/weat/stats'
-import { RUN_K, WALK_V } from '@/weat/walk'
+import { WALK } from '@/weat/walk'
 import { shareOf, ROBOT_KINDS, ROBOT_LEVEL_MAX, robotOf } from '@/weat/robots'
-import { DAILY_MOST, HALF_MS, isSteady, killsFor, levelIn, levelsOf, type Rises, ZONE_IDS, zoneAt, zoneOf, ZoneRises, type ZonesKept } from '@/weat/zones'
+import { RISING, isSteady, killsFor, levelIn, levelsOf, type Rises, ZONE_IDS, zoneAt, zoneOf, ZoneRises, type ZonesKept } from '@/weat/zones'
 import { VILLAGE } from './weatVillage'
 
 const DAY_MS = 24 * 3600_000
@@ -59,9 +59,9 @@ describe('how a zone rises', () => {
   }
   test('by what all have killed there, told once each time', () => {
     const { rises, told, kill } = make()
-    kill(DAILY_MOST, 'a')
+    kill(RISING.dailyMost, 'a')
     expect(rises.now).toEqual({})
-    kill(DAILY_MOST, 'b')
+    kill(RISING.dailyMost, 'b')
     expect(rises.now).toEqual({ reed: 1 })
     expect(levelsOf('reed', rises.now)).toEqual({ from: 6, to: 8 })
     expect(told).toHaveLength(1)
@@ -74,18 +74,18 @@ describe('how a zone rises', () => {
   })
   test('to its most and no farther, and comes down again with no one at it; one where levels stand still never', () => {
     const { rises, at, kill } = make()
-    for (let i = 0; i < 60; i++) kill(DAILY_MOST, `p${i}`), kill(DAILY_MOST, `p${i}`, 'gateway')
+    for (let i = 0; i < 60; i++) kill(RISING.dailyMost, `p${i}`), kill(RISING.dailyMost, `p${i}`, 'gateway')
     expect(rises.now).toEqual({ reed: 5 })
-    at.now += HALF_MS
+    at.now += RISING.halfDays * 24 * 3600_000
     rises.turn()
     expect(rises.now.reed).toBeLessThan(5)
-    at.now += HALF_MS * 8
+    at.now += RISING.halfDays * 24 * 3600_000 * 8
     rises.turn()
     expect(rises.now).toEqual({})
   })
   test('kept, it goes on from where it was, what each has had counted that day too', () => {
     const one = make()
-    one.kill(DAILY_MOST, 'a'), one.kill(DAILY_MOST, 'b')
+    one.kill(RISING.dailyMost, 'a'), one.kill(RISING.dailyMost, 'b')
     const two = make(structuredClone(one.rises.save()))
     expect(two.rises.now).toEqual({ reed: 1 })
     two.kill(500, 'a')
@@ -102,7 +102,7 @@ describe('a robot of a higher level', () => {
       // (Money is earned, not taken off the dead.)
       expect(last.dropChance).toBeLessThanOrEqual(1)
       expect(Math.max(last.damage, last.burst?.damage ?? 0) * 1.15).toBeLessThan(HEALTH_MAX)
-      expect(last.v).toBeLessThan(pace({ pack: [], kg: 10, health: HEALTH_MAX, worn: {}, effects: {} }, MOST_MIN).value * WALK_V * RUN_K)
+      expect(last.v).toBeLessThan(pace({ pack: [], kg: 10, health: HEALTH_MAX, worn: {}, effects: {} }, STAMINA.mostMin).value * WALK.v * WALK.runTimes)
     }
   })
   test('one far under the player brings next to nothing', () => {

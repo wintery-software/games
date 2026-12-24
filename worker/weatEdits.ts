@@ -1,5 +1,5 @@
 // What is edited of Weat on its admin page (WeatAdmin.tsx), one kind of thing after another: each is one value, kept
-// whole as JSON in a table of its own with a single row (migrations/0010, 0011), so it outlasts every update. It is
+// whole as JSON in a table of its own with a single row (migrations/0010, 0011, 0030), so it outlasts every update. It is
 // edited on a local server only (DEV_ORIGINS), by its admins (admin.ts).
 //
 //   GET /api/weat/<what>    { <what>, version, canEdit }: as last edited, null if it never was (version 0)
@@ -11,7 +11,7 @@ import { isAdmin, type AdminEnv } from './admin'
 import type { User } from './auth'
 
 /** `what`: its name in the path, the table and the messages. `of`: as it is kept, or null if it is not that. `read`: what was kept, as it holds now. `defaults`: what holds where nothing is kept, for the log (audit.ts). */
-export type Edited<T> = { what: 'tips' | 'guns'; of: (v: unknown) => T | null; read?: (v: unknown) => T | null; defaults?: unknown }
+export type Edited<T> = { what: 'tips' | 'guns' | 'functions'; of: (v: unknown) => T | null; read?: (v: unknown) => T | null; defaults?: unknown }
 
 export async function readEdited<T>(db: D1Database, { what, read }: Edited<T>): Promise<{ value: T | null; version: number }> {
   const row = await db.prepare(`SELECT ${what} AS value, version FROM weat_${what} WHERE id = 1`).first<{ value: string; version: number }>()

@@ -143,6 +143,10 @@ CREATE TRIGGER audit_weat_guns_insert AFTER INSERT ON weat_guns BEGIN INSERT INT
 CREATE TRIGGER audit_weat_guns_update AFTER UPDATE ON weat_guns BEGIN INSERT INTO audit_doc VALUES ('gun', OLD.guns, NEW.guns); END;
 CREATE TRIGGER audit_weat_guns_delete AFTER DELETE ON weat_guns BEGIN INSERT INTO audit_doc VALUES ('gun', OLD.guns, '{}'); END;
 
+CREATE TRIGGER audit_weat_functions_insert AFTER INSERT ON weat_functions BEGIN INSERT INTO audit_doc VALUES ('function', '{}', NEW.functions); END;
+CREATE TRIGGER audit_weat_functions_update AFTER UPDATE ON weat_functions BEGIN INSERT INTO audit_doc VALUES ('function', OLD.functions, NEW.functions); END;
+CREATE TRIGGER audit_weat_functions_delete AFTER DELETE ON weat_functions BEGIN INSERT INTO audit_doc VALUES ('function', OLD.functions, '{}'); END;
+
 CREATE TRIGGER audit_weat_alliance_insert AFTER INSERT ON weat_alliance BEGIN INSERT INTO audit (type, object, attribute, before, after) VALUES ('alliance', '', 'model', NULL, NEW.model); END;
 CREATE TRIGGER audit_weat_alliance_update AFTER UPDATE ON weat_alliance BEGIN INSERT INTO audit (type, object, attribute, before, after) VALUES ('alliance', '', 'model', OLD.model, NEW.model); END;
 CREATE TRIGGER audit_weat_alliance_delete AFTER DELETE ON weat_alliance BEGIN INSERT INTO audit (type, object, attribute, before, after) VALUES ('alliance', '', 'model', OLD.model, NULL); END;

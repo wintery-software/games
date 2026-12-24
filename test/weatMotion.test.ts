@@ -5,7 +5,7 @@ import { BONES, figureOf, type BoneName } from '@/weat/figure'
 import { stepOn } from '@/weat/gait'
 import { Motion } from '@/weat/motion'
 import { personGeometry } from '@/weat/personModel'
-import { WALK_V } from '@/weat/walk'
+import { WALK } from '@/weat/walk'
 import { robotBody } from '@/weat/robotModel'
 import type { Moves } from '@/weat/robotMotion'
 import { ROBOT_KINDS, robotOf } from '@/weat/robots'
@@ -36,20 +36,20 @@ const most = (frames: ReturnType<typeof seen>) => Math.max(...frames.slice(1).fl
 
 describe('a body', () => {
   test('steps with its feet staying where they are put', () => {
-    const frames = seen(4, () => WALK_V).slice(120)
+    const frames = seen(4, () => WALK.v).slice(120)
     let put = 0
     for (const side of [0, 1])
       frames.slice(1).forEach(({ feet }, i) => {
         const [now, was] = [feet[side], frames[i].feet[side]]
         if (now.y > 0.075 || was.y > 0.075) return
         put++
-        expect(Math.abs(now.z - was.z)).toBeLessThan(WALK_V * DT * 0.35)
+        expect(Math.abs(now.z - was.z)).toBeLessThan(WALK.v * DT * 0.35)
       })
     expect(put).toBeGreaterThan(40)
   })
   test('goes from one thing it does into the next with no jump, also broken off halfway', () => {
     const swings = [1, 1.2, 1.29, 1.7].map((t): [number, (m: Motion) => void] => [t, (m) => m.swing('across', 1, 0)])
-    const frames = seen(4, (t) => (t < 2 ? 0 : WALK_V), [...swings, [1.9, (m) => m.stop()], [2.2, (m) => m.pickUp()], [2.3, (m) => m.strike(0, -1, 1)], [2.4, (m) => m.reload(1)]])
+    const frames = seen(4, (t) => (t < 2 ? 0 : WALK.v), [...swings, [1.9, (m) => m.stop()], [2.2, (m) => m.pickUp()], [2.3, (m) => m.strike(0, -1, 1)], [2.4, (m) => m.reload(1)]])
     expect(most(frames)).toBeLessThan(0.75)
   })
   test('sits down, lies down and eats with no jump, and gets up again', () => {
@@ -70,7 +70,7 @@ describe('a body', () => {
     for (const side of [0, 1]) expect(Math.max(...frames.map((f) => f.feet[side].distanceTo(frames[0].feet[side])))).toBeLessThan(0.03)
   })
   test('comes to rest where it stands, and is never quite still', () => {
-    const frames = seen(6, (t) => (t < 2 ? WALK_V : 0)).slice(300)
+    const frames = seen(6, (t) => (t < 2 ? WALK.v : 0)).slice(300)
     expect(most(frames)).toBeLessThan(0.01)
     expect(most(frames)).toBeGreaterThan(0)
   })

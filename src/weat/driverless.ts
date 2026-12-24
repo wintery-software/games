@@ -5,7 +5,7 @@
 // way by stepping aside late, or by going where no car can. The traffic (traffic.ts) moves it, and strikes with it.
 
 import { CAR_W, outOfCar, type CarInfo } from './cars'
-import { drive, DRIVE_V, type Driven } from './driving'
+import { drive, DRIVE, type Driven } from './driving'
 import { isInside, type Grid } from './grid'
 import { isOpen } from './shot'
 
@@ -159,7 +159,7 @@ function steerTo(c: Taxi, to: { x: number; z: number }, v: number, power: number
     ? { gas: -1, steer: clamp(-off * 2, -1, 1), isBraking: false }
     : { gas: 1, steer: clamp(off * 1.8, -1, 1), isBraking: c.v > most + 1.5 }
   const d: Driven = { x: c.x, y: c.y, z: c.z, facing: c.facing, tilt: c.tilt, v: c.v, steer: hunt.steer, floors: hunt.floors }
-  const hit = drive(d, c.look, wheel, (most / DRIVE_V) * power, dt, grid, others)
+  const hit = drive(d, c.look, wheel, (most / DRIVE.v) * power, dt, grid, others)
   Object.assign(c, { x: d.x, y: d.y, z: d.z, facing: turned(d.facing), tilt: d.tilt, v: d.v })
   Object.assign(hunt, { steer: d.steer, floors: d.floors })
   hunt.stuckS = !isBacking && Math.abs(c.v) < 0.6 ? hunt.stuckS + dt : 0
