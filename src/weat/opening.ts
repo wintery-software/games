@@ -74,13 +74,13 @@ export const DIP_S = 0.75
 export const CAPTION_FADE_S = 0.6
 
 /** The model breaks out so far into the hall (s), and the lamps it has go red from it on outward, this fast (m/s). */
-export const ESCAPE_S = 11.2
+export const ESCAPE_S = 11.15
 export const ESCAPE_V = 13
-/** The street loses its lights from then on (s into the scene), and gets them back in the scene after it; so fast (m/s). */
-export const BLACKOUT_S = 6.8
-export const BLACKOUT_V = 13
+/** The street loses its lights from then on (s into the scene), and gets them back in the scene after it; so fast (m/s): each lamp in the picture as its breaker is heard to fall, and to close. */
+export const BLACKOUT_S = 7
+export const BLACKOUT_V = 27.7
 export const RELIT_S = 7
-export const RELIT_V = 9
+export const RELIT_V = 14
 /** The ranks at the end of the street come on (s); they stand still a moment more, and set out as one: their first three steps are heard as they fall (s after). */
 export const RANKS_S = 65
 export const RANKS_OFF_S = 1.27
