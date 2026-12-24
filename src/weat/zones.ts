@@ -8,6 +8,7 @@
 //
 // All the numbers of it are here: ZONES, and the constants after it. The page and the server go by the same.
 
+import { numbers } from './numbers'
 import { isWithin } from './places'
 import type { RobotKind } from './robots'
 
@@ -79,24 +80,23 @@ export const levelIn = (id: ZoneId, rises: Rises, rnd: () => number) => {
 
 // ── How they rise ──
 
-/** The first level up takes so many killed, and each after that so many more. */
-const FIRST_KILLS = 100
-const MORE_KILLS = 50
-/** One player's count in one zone for no more than so many a day. */
-export const DAILY_MOST = 50
-/** After so long what was counted is worth half (ms). */
-export const HALF_MS = 3 * 24 * 3600_000
-/** At its most it holds so much over what that takes, and no more: it begins to come down as soon as no one is at it. */
-const OVER_KILLS = 25
+/**
+ * The first level up takes `first` killed, and each after that `more` more. One player's count in one zone for no more than
+ * `dailyMost` a day. After so many days what was counted is worth half. At its most a zone holds so much `over` what
+ * that takes, and no more: it begins to come down as soon as no one is at it.
+ */
+export const RISING = numbers('zones', { first: [1, 5000, 'whole'], more: [0, 5000, 'whole'], dailyMost: [1, 5000, 'whole'], halfDays: [0.1, 60], over: [0, 5000, 'whole'] })
 /** A new day begins at midnight there, winter's time. */
 const DAY_MS = 24 * 3600_000
 const MIDNIGHT_MS = 8 * 3600_000
 const dayOf = (now: number) => Math.floor((now - MIDNIGHT_MS) / DAY_MS)
 
+/** What is left, after so long (ms), of what was counted. */
+export const leftOf = (ms: number) => 0.5 ** (Math.max(0, ms) / (RISING.halfDays * DAY_MS))
 /** So many killed bring a zone up so far. */
-export const killsFor = (up: number) => (up * (2 * FIRST_KILLS + MORE_KILLS * (up - 1))) / 2
+export const killsFor = (up: number) => (up * (2 * RISING.first + RISING.more * (up - 1))) / 2
 const upMost = (id: ZoneId) => (zoneOf(id).most ?? zoneOf(id).to) - zoneOf(id).to
-function upFor(kills: number, most: number) {
+export function upFor(kills: number, most: number) {
   let up = 0
   while (up < most && kills >= killsFor(up + 1)) up++
   return up
@@ -122,7 +122,7 @@ export class ZoneRises {
   save = () => this.kept
   private killsOf(id: ZoneId, now: number) {
     const k = this.kept[id]
-    return k ? k.kills * 0.5 ** (Math.max(0, now - k.at) / HALF_MS) : 0
+    return k ? k.kills * leftOf(now - k.at) : 0
   }
   private asOf(now: number): Rises {
     return Object.fromEntries(ZONE_IDS.flatMap((id) => { const up = upFor(this.killsOf(id, now), upMost(id)); return up ? [[id, up]] : [] }))
@@ -134,8 +134,8 @@ export class ZoneRises {
     const day = dayOf(now)
     const was = this.kept[id]
     const counted = was?.day === day ? was.by : {}
-    if ((counted[by] ?? 0) >= DAILY_MOST) return
-    this.kept[id] = { kills: Math.min(killsFor(upMost(id)) + OVER_KILLS, this.killsOf(id, now) + 1), at: now, day, by: { ...counted, [by]: (counted[by] ?? 0) + 1 } }
+    if ((counted[by] ?? 0) >= RISING.dailyMost) return
+    this.kept[id] = { kills: Math.min(killsFor(upMost(id)) + RISING.over, this.killsOf(id, now) + 1), at: now, day, by: { ...counted, [by]: (counted[by] ?? 0) + 1 } }
     this.host.keep()
     this.turn()
   }

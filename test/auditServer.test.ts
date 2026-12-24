@@ -189,6 +189,7 @@ const NOT_TOLD: Record<string, readonly string[]> = {
   reports: ['*'],
   weat_market: ['read_at'],
   weat_guns: ['id', 'version', 'edited_by', 'edited_at'],
+  weat_functions: ['id', 'version', 'edited_by', 'edited_at'],
   weat_tips: ['id', 'version', 'edited_by', 'edited_at'],
   weat_alliance: ['id'],
   weat_economy: ['set_by', 'set_at'],

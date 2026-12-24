@@ -49,6 +49,8 @@
   /* Lines of a chart, told apart on a dark ground by whatever eyes (no state: those are good, warning and danger). */
   --series-1: var(--color-sky-500);
   --series-2: var(--color-violet-500);
+  --series-3: var(--color-amber-500);
+  --series-4: var(--color-emerald-500);
 
   /* Bars. */
   --health-lost: var(--color-red-100);

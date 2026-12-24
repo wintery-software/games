@@ -10,6 +10,7 @@ import { isInBase } from './allianceBase'
 import { BODIES, sizeOf } from './cars'
 import type { Door } from './doors'
 import type { FenceKind, Stretch } from './fenceModel'
+import { isByFence, isFenced } from './fences'
 import { windowOf, type FineSquare } from './fine'
 import { CHUNK, chunkOf, cornerOf, HEIGHT, inChunk, isInside, isLand, squaresIn, squaresRound } from './grid'
 import { CAR_R, GROWTHS, heightOf, kindOf, lookOf, middleOf, toneOf } from './kinds'
@@ -23,7 +24,7 @@ import { armOf, SIGNALS, SIGNALS_BEFORE } from './signals'
 import { harmFrom, type Harm } from './wreckModel'
 
 /** This make of it: another has another number, and what players' explosions have done is carried over to it (carry.ts). */
-export const RUIN = 2
+export const RUIN = 3
 
 /** Something that stands or lies there: where its middle is, on the ground at `y`, and the cell it is there with. */
 type Stood = { x: number; y: number; z: number; turn: number; seed: number; under: readonly [x: number, y: number, z: number]; /** A traffic light: which of them (signals.ts). */ signal?: number }
@@ -160,13 +161,14 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
 
   const ground = kept((c: number): Ground => {
     const [cells, fine] = [land.chunk(c), land.fineOf(c)]
+    const [x0, z0] = cornerOf(c)
     const n = new Uint8Array(CHUNK * CHUNK)
     const top = new Float32Array(CHUNK * CHUNK)
     for (let i = 0; i < CHUNK * CHUNK; i++) {
       const [x, z] = [i >> 4, i & 15]
       const many = groundIn(cells, fine, x, z)
       if (!many) continue
-      let isOpen = true
+      let isOpen = !isFenced(x0 + x, z0 + z)
       for (let y = many; y < HEIGHT && isOpen; y++) {
         const cell = cells[i * HEIGHT + y]
         // (A car of the land's own is no hindrance: it is gone, or what has become of it is known.)
@@ -211,6 +213,7 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
 
   /** What has become of a parked car, by the cell its middle is in: few are as they were, and there are gaps where others got away. */
   const fateOf = (x: number, z: number): 'gone' | 'whole' | 'wreck' => {
+    if (isByFence(x, z)) return 'gone'
     const h = hash(x * 3 + 11, z * 5 + 17)
     const k = struckAt(x, z)
     const gone = 0.46 - k * 0.16

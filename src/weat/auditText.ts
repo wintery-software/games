@@ -8,6 +8,8 @@ import { EVERYWHERE, type EconomyItem } from './economy'
 import { SHOPS } from './shops'
 import { isGear, type GearKind } from './gear'
 import { GUN_FIELDS, gunTextOf, type GunFieldKey } from './gunEdits'
+import { functionOf, FUNCTIONS } from './functions'
+import { textOf } from './functions/kinds'
 import { FESTIVAL_NAMES, JOIN_NAMES, KIND_NAMES, WEATHER_NAMES, WHEN_NAMES, dayText, percentText } from './luckPolicy'
 import { monthText, type Month } from './market'
 import type { Quality } from './quality'
@@ -15,7 +17,7 @@ import { gearName, placeName, stackName } from './say'
 import type { Role } from './tips'
 import { assetTold, TASK_STATES } from './assets'
 
-const TYPES: Record<string, string> = { user: '用户', report: '问题反馈', economy: '经济', shop: '商家', market: '实际物价', gun: '枪械', alliance: '联盟目标', tip: '提示文案', asset: '素材', luck: '运气', past: '早期记录' }
+const TYPES: Record<string, string> = { user: '用户', report: '问题反馈', economy: '经济', shop: '商家', market: '实际物价', gun: '枪械', function: '函数', alliance: '联盟目标', tip: '提示文案', asset: '素材', luck: '运气', past: '早期记录' }
 export const typeText = (type: string) => TYPES[type] ?? type
 
 /** Where a line of the guide is told: as one waits, or by whom. */
@@ -31,6 +33,7 @@ export function objectText(type: string, object: string, name: string | null): s
   if (type === 'user' || type === 'past') return name ?? object
   if (type === 'shop') return placeName(object)
   if (type === 'market' || type === 'gun') return gear(object)
+  if (type === 'function') return functionOf(object)?.name ?? object
   if (type === 'asset') return assetTold(object, placeName, gearName)
   if (type === 'luck') return object.slice(object.indexOf('/') + 1)
   return object
@@ -61,10 +64,11 @@ function economyName(attribute: string): string | null {
 }
 /** (Of another area than the one all play in: its name before.) */
 const AREA = /^([a-z0-9-]{1,24}):/
-/** What of it. */
-export function attributeText(type: string, attribute: string): string {
+/** What of it; `object`: of which, if it is known: a number of one function may be called as another of another is. */
+export function attributeText(type: string, attribute: string, object?: string): string {
   const [head, area] = AREA.exec(attribute) ?? []
-  if (head) return `${attributeText(type, attribute.slice(head.length))}（${area}）`
+  if (head) return `${attributeText(type, attribute.slice(head.length), object)}（${area}）`
+  if (type === 'function') return [...new Set((object ? [functionOf(object)] : FUNCTIONS).flatMap((f) => f?.params[attribute]?.name ?? []))].join('、') || attribute
   const known = nameIn(NAMES[type] ?? {}, attribute)
   if (known) return known
   const [first, ...rest] = attribute.split('/')
@@ -91,7 +95,7 @@ const listOf = (v: string) => {
   }
 }
 /** As it was or is; null: there was none, or is none. */
-export function valueText(type: string, attribute: string, v: AuditValue): string | null {
+export function valueText(type: string, attribute: string, v: AuditValue, object = ''): string | null {
   if (v === null && type === 'tip' && attribute === 'by') return PLACE_NAMES.tip
   if (v === null) return type === 'luck' && attribute.endsWith('set') ? '按规则' : null
   const of = attribute.replace(AREA, '')
@@ -99,6 +103,7 @@ export function valueText(type: string, attribute: string, v: AuditValue): strin
   if (YES_NO.test(of) || (item && fieldOf(item).isSwitch) || GUN_FIELDS[(type === 'gun' ? of : '') as GunFieldKey]?.isSwitch) return v ? '是' : '否'
   if (item && typeof v === 'number') return `${economyTextOf(item, v)}${unitOf(fieldOf(item).unit)}`
   if (type === 'gun' && typeof v === 'number' && Object.hasOwn(GUN_FIELDS, of)) return `${gunTextOf(of as GunFieldKey, v)}${unitOf(GUN_FIELDS[of as GunFieldKey].unit)}`
+  if (type === 'function' && typeof v === 'number') return textOf(functionOf(object)?.params[of] ?? {}, v)
   if (type === 'user' && of.endsWith('/until')) return v === 'forever' ? '永久' : new Date(v).toLocaleString('zh-CN', { hour12: false })
   if (type === 'user' && of === 'position') return /^-?\d+, /.test(`${v}`) ? `${v}` : placeName(`${v}`)
   if (type === 'market' && of !== 'series') return `${v}`.replace(/^(\d{4}M\d\d) /, (_, month) => `${monthText(month as Month)}：`)

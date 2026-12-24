@@ -1,17 +1,19 @@
 // The robots: where they come from, whom they see and hear, how they get to them and strike, and what a blow does to
 // them. The world (game.ts) moves them on and tells the pages; none are kept.
 
-import { BLEED_HARM, BLEED_S, CRITICAL_TIMES, STUN_S } from './affixes'
+import { STRIKES } from './affixes'
 import { ofCar, sizeOf } from './cars'
 import { biteOf, effectOf, isBiteDue, type EffectKind } from './effectKinds'
 import type { Weapon } from './gear'
 import { asideOf, type Gun, leftAt, leftOnPlayers } from './guns'
+import { BLAST, blastAt, varied } from './harm'
 import { HEIGHT, isSomewhere, type Grid } from './grid'
 import type { Cause, News, RobotInfoNow } from './net'
+import { numbers } from './numbers'
 import { isOpen, wayOfShot } from './shot'
 import type { Sight } from './sight'
 import { floorAt, PLAYER_H } from './walk'
-import { nextKind, robotOf, ROBOT_KINDS, type RobotKind } from './robots'
+import { nextKind, robotOf, ROBOT_KINDS, type RobotKind, woundsBy } from './robots'
 import { isSteady, zoneAt, type ZoneId, zoneOf } from './zones'
 
 type Point = { x: number; y: number; z: number }
@@ -83,9 +85,7 @@ const R = 0.24
 const COME_R = [46, 72] as const
 const GO_R = 100
 /** So many round one in their first minute, and once they have lived so long (s); so many times as many by night; and the most there are. */
-const ROUND = [5, 13] as const
-const ROUND_FULL_S = 420
-const NIGHT_TIMES = 1.6
+const ROUND = numbers('round', { first: [0, 60], full: [0, 60], fullS: [1, 7200], night: [0, 5] })
 export const ROBOTS_MAX = 120
 /** Those within so far of someone are round them (m). One more comes so often (s). */
 const ROUND_R = 78
@@ -119,16 +119,15 @@ const DROP = 3
 const CLIMB_S = 0.4
 const FALL_V = 7
 /** Struck from behind, unaware, it takes so many times the harm. */
-export const SNEAK_TIMES = 2
-/** A swing through several does each after the first so many times what it did the one before; the one it is meant for, ahead, comes first: one to the side counts as so much farther (m for each radian). */
-const SWEEP_K = 0.85
+/** (`sweep`: a swing through several does each after the first so many times what it did the one before; the one it is meant for, ahead, comes first: one to the side counts as `ASIDE_FAR` farther, m for each radian.) */
+export const BLOWS = numbers('blows', { sneak: [1, 20], sweep: [0, 1] })
+export const sweepAt = (i: number) => BLOWS.sweep ** i
 const ASIDE_FAR = 0.6
 const PUSH_FADE = 7
 /** Knocked off its feet, it slides on so much farther; and is so much longer down than a man. */
 const SLIDE_FADE = 3.3
 const DOWN_TIMES = 1.35
-/** What an explosion does to one at its middle, and how fast it throws it (m/s). */
-const BLAST_HARM = 150
+/** How fast an explosion throws one at its middle (m/s). */
 const BLAST_V = 11
 /** A wound is felt so often (s). */
 const BLEED_EVERY_S = 1
@@ -232,7 +231,7 @@ class Field {
 }
 
 /** How many are round one who has lived so long. */
-const roundOf = (livedS: number, night: boolean) => (ROUND[0] + (ROUND[1] - ROUND[0]) * Math.min(1, livedS / ROUND_FULL_S)) * (night ? NIGHT_TIMES : 1)
+export const roundOf = (livedS: number, night: boolean) => (ROUND.first + (ROUND.full - ROUND.first) * Math.min(1, livedS / ROUND.fullS)) * (night ? ROUND.night : 1)
 
 /** Nearer than this (m), they come straight on. */
 const NEAR_R = 2.5
@@ -319,11 +318,11 @@ export class Horde {
     }
     struck.sort((a, b) => a.after - b.after).splice(w.most)
     for (const [i, { body, ux, uz }] of struck.entries()) {
-      const hard = k * SWEEP_K ** i
-      const harm = w.damage * hard * (0.85 + this.host.rnd() * 0.3)
+      const hard = k * sweepAt(i)
+      const harm = w.damage * hard * varied(this.host.rnd)
       const isCritical = this.happens(w.critical)
       if (!body.robot) {
-        this.host.strike(body.id, p.id, isCritical ? harm * CRITICAL_TIMES : harm, { x: ux * w.push * hard, z: uz * w.push * hard })
+        this.host.strike(body.id, p.id, isCritical ? harm * STRIKES.critical : harm, { x: ux * w.push * hard, z: uz * w.push * hard })
         continue
       }
       const z = body.robot
@@ -333,14 +332,14 @@ export class Horde {
       // (Its front to them: how much of the blow its guard takes.)
       const isFront = Math.sin(z.facing) * ux + Math.cos(z.facing) * uz < -0.3
       const isUnaware = !z.prey
-      const damage = harm * (isCritical ? CRITICAL_TIMES : 1) * (isUnaware ? SNEAK_TIMES : 1) * (info.guard && isFront ? info.guard : 1)
+      const damage = harm * (isCritical ? STRIKES.critical : 1) * (isUnaware ? BLOWS.sneak : 1) * (info.guard && isFront ? info.guard : 1)
       const push = (w.push * hard * PUSH_FADE) / info.mass
       Object.assign(z.push, { x: ux * push, z: uz * push })
-      z.stunS = Math.max(z.stunS, ((0.18 + w.push * 0.35) * SWEEP_K ** i) / info.mass)
+      z.stunS = Math.max(z.stunS, ((0.18 + w.push * 0.35) * sweepAt(i)) / info.mass)
       const isStunned = this.happens(w.stunning)
-      if (isStunned) z.stunS = Math.max(z.stunS, STUN_S)
+      if (isStunned) z.stunS = Math.max(z.stunS, STRIKES.stunS)
       if ((info.mass < 1.7 || isStunned) && z.blow?.what !== 'burst') z.blow = null
-      if (this.happens(w.rending)) z.bleeds = { s: BLEED_S, nextS: BLEED_EVERY_S, by: p.id, moreXp: w.moreXp }
+      if (this.happens(w.rending)) z.bleeds = { s: STRIKES.bleedS, nextS: BLEED_EVERY_S, by: p.id, moreXp: w.moreXp }
       this.strike(z, damage, p.id, { moreXp: w.moreXp, ...(isCritical && { is: 'critical' }), ...(isStunned && { isStunned }), ...(isLeap && { isLeap }) })
     }
     this.noise(p, HEAR_BLOW_R)
@@ -358,17 +357,17 @@ export class Horde {
       for (const { target: body, far } of shot.struck) {
         const z = body.robot
         const guard = z && Math.sin(z.facing) * fx + Math.cos(z.facing) * fz < -0.3 ? (robotOf(z.kind, z.level).guard ?? 1) : 1
-        const damage = g.damage * (0.85 + this.host.rnd() * 0.3) * leftAt(g, far) * (z ? guard : leftOnPlayers(far))
+        const damage = g.damage * varied(this.host.rnd) * leftAt(g, far) * (z ? guard : leftOnPlayers(far))
         const was = struck.get(body)
         struck.set(body, { damage: (was?.damage ?? 0) + damage, fx, fz })
       }
-      shot.car?.hit(g.damage * (0.85 + this.host.rnd() * 0.3) * leftAt(g, shot.car.far), p.id)
+      shot.car?.hit(g.damage * varied(this.host.rnd) * leftAt(g, shot.car.far), p.id)
       return shot.end
     })
     for (const [body, { damage, fx, fz }] of struck) {
       const thrown = g.push * Math.min(1, damage / (g.damage * g.pellets * 0.6))
       const isCritical = this.happens(g.critical)
-      const harm = isCritical ? damage * CRITICAL_TIMES : damage
+      const harm = isCritical ? damage * STRIKES.critical : damage
       if (!body.robot) {
         this.host.strike(body.id, p.id, harm, { x: fx * thrown, z: fz * thrown })
         continue
@@ -378,7 +377,7 @@ export class Horde {
       const push = (thrown * PUSH_FADE) / mass
       Object.assign(z.push, { x: fx * push, z: fz * push })
       z.stunS = Math.max(z.stunS, (0.12 + g.push * 0.2) / mass)
-      if (this.happens(g.rending)) z.bleeds = { s: BLEED_S, nextS: BLEED_EVERY_S, by: p.id, moreXp: g.moreXp }
+      if (this.happens(g.rending)) z.bleeds = { s: STRIKES.bleedS, nextS: BLEED_EVERY_S, by: p.id, moreXp: g.moreXp }
       this.strike(z, harm, p.id, { moreXp: g.moreXp, ...(isCritical && { is: 'critical' }) })
     }
     this.noise(p, g.heard)
@@ -400,10 +399,10 @@ export class Horde {
   /** An explosion there, reaching so far, `force` of a bomb's: they are hurt, and thrown from it. */
   blast(x: number, y: number, z: number, r: number, force: number, by: string | null) {
     for (const o of [...this.all.values()]) {
-      const k = force * (1 - Math.hypot(o.x - x, o.y + 0.5 - y, o.z - z) / (r + 1.2))
+      const k = blastAt(Math.hypot(o.x - x, o.y + 0.5 - y, o.z - z), r, force)
       if (k <= 0 || !this.all.has(o.id)) continue
       const far = Math.hypot(o.x - x, o.z - z) || 1
-      this.knock(o, BLAST_HARM * k, { x: ((o.x - x) / far) * BLAST_V * k, z: ((o.z - z) / far) * BLAST_V * k }, k > 0.2 ? 1.4 + k : 0, by)
+      this.knock(o, BLAST.robots * k, { x: ((o.x - x) / far) * BLAST_V * k, z: ((o.z - z) / far) * BLAST_V * k }, k > 0.2 ? 1.4 + k : 0, by)
     }
   }
   /** One dragged under a car from now on; or let go of (null), down for `s` more. */
@@ -435,7 +434,7 @@ export class Horde {
     if (b.s <= 0) z.bleeds = undefined
     if (b.nextS > 0) return
     b.nextS += BLEED_EVERY_S
-    this.strike(z, BLEED_HARM * BLEED_EVERY_S, b.by, { moreXp: b.moreXp, is: 'bleeding' })
+    this.strike(z, STRIKES.bleedHarm * BLEED_EVERY_S, b.by, { moreXp: b.moreXp, is: 'bleeding' })
   }
   /** `moreXp`: so much more it brings in, killed by this. */
   private strike(z: Robot, damage: number, by: string | null, { moreXp, ...how }: Pick<Extract<News, { t: 'robotHurt' }>, 'is' | 'isStunned' | 'isLeap'> & { moreXp?: number } = {}) {
@@ -719,8 +718,8 @@ export class Horde {
     this.host.tell({ t: 'spray', from: [round(z.x), round(z.y + NOZZLE_Y), round(z.z)], to: [round(p.x), round(p.y + 0.3), round(p.z)], s: round(s) })
   }
   private bite(kind: RobotKind, p: Prey, damage: number, from: { x: number; z: number }) {
-    if (!this.host.hurt(p.id, damage * (0.85 + this.host.rnd() * 0.3), { what: 'robot', kind, by: null }, from)) return
-    for (const g of robotOf(kind).gives ?? []) if (this.host.rnd() < g.chance) this.host.give(p.id, g.effect, g.s)
+    if (!this.host.hurt(p.id, damage * varied(this.host.rnd), { what: 'robot', kind, by: null }, from)) return
+    for (const g of woundsBy(kind, this.host.rnd)) this.host.give(p.id, g.effect, g.s)
   }
 }
 

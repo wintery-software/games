@@ -29,17 +29,17 @@ export const togetherOf = (entries: readonly AuditEntry[]) =>
 
 export const Actor = ({ actor: { id, username, name } }: Pick<AuditEntry, 'actor'>) => <span title={username ? `@${username}` : id}>{name ?? '已删除的账号'}</span>
 /** Which thing, and what of it. */
-export const whatText = ({ type, object, objectName, attribute }: AuditEntry) => [[typeText(type), objectText(type, object, objectName)].filter(Boolean).join('：'), attributeText(type, attribute)] as const
+export const whatText = ({ type, object, objectName, attribute }: AuditEntry) => [[typeText(type), objectText(type, object, objectName)].filter(Boolean).join('：'), attributeText(type, attribute, object)] as const
 
+type Chosen = Partial<Record<AuditFilter, AuditChoice>>
 /** The filters of the page, each with what there is of it, given the others. */
-const FILTERS: readonly { of: AuditFilter; name: string; label: (choice: AuditChoice) => string }[] = [
+const FILTERS: readonly { of: AuditFilter; name: string; label: (choice: AuditChoice, chosen: Chosen) => string }[] = [
   { of: 'actor', name: '操作者', label: ({ value, name }) => name ?? value },
   { of: 'type', name: '类型', label: ({ value }) => typeText(value) },
   { of: 'object', name: '对象', label: ({ value, type, name }) => objectText(type, value, name) },
-  { of: 'attribute', name: '属性', label: ({ value, type }) => attributeText(type, value) },
+  { of: 'attribute', name: '属性', label: ({ value, type }, { object }) => attributeText(type, value, object?.value) },
   { of: 'version', name: '版本', label: ({ value }) => value },
 ]
-type Chosen = Partial<Record<AuditFilter, AuditChoice>>
 const askedBy = (chosen: Chosen): AuditAsked => Object.fromEntries(Object.entries(chosen).map(([of, { value }]) => [of, value]))
 
 function Filter({ of, name, label, chosen, time, onChoose }: (typeof FILTERS)[number] & { chosen: Chosen; time: TimeRange | null; onChoose: (to: AuditChoice | null) => void }) {
@@ -61,7 +61,7 @@ function Filter({ of, name, label, chosen, time, onChoose }: (typeof FILTERS)[nu
     <Popover open={isOpen} onOpenChange={setIsOpen}>
       <PopoverTrigger render={<Button variant="outline" size="sm" className="max-w-60 font-normal" />}>
         <span className="text-muted-foreground">{name}</span>
-        <span className="truncate">{now ? label(now) : '全部'}</span>
+        <span className="truncate">{now ? label(now, chosen) : '全部'}</span>
         <ChevronsUpDown className="text-muted-foreground" />
       </PopoverTrigger>
       <PopoverContent align="start" className="shadcn w-72 p-1">
@@ -73,8 +73,8 @@ function Filter({ of, name, label, chosen, time, onChoose }: (typeof FILTERS)[nu
               全部
             </CommandItem>
             {choices?.map((c) => (
-              <CommandItem key={c.value} value={c.value} keywords={[label(c)]} data-checked={c.value === now?.value} onSelect={() => choose(c)}>
-                <span className="truncate">{label(c)}</span>
+              <CommandItem key={c.value} value={c.value} keywords={[label(c, chosen)]} data-checked={c.value === now?.value} onSelect={() => choose(c)}>
+                <span className="truncate">{label(c, chosen)}</span>
               </CommandItem>
             ))}
           </CommandList>
@@ -142,16 +142,16 @@ function Change({ all }: { all: readonly AuditEntry[] }) {
   )
 }
 function OneChange({ entry }: { entry: AuditEntry }) {
-  const { type, attribute, before, after, action } = entry
+  const { type, object, attribute, before, after, action } = entry
   const [thing, of] = whatText(entry)
   return (
     <li className="contents max-md:flex max-md:flex-wrap max-md:items-start max-md:gap-x-2 max-md:not-last:border-b max-md:not-last:pb-1.5">
       <span className="wrap-anywhere max-md:basis-full">
         <span className="text-muted-foreground">{thing}</span> {of}
       </span>
-      <Was className="text-muted-foreground max-md:max-w-[45%]" text={valueText(type, attribute, before)} />
+      <Was className="text-muted-foreground max-md:max-w-[45%]" text={valueText(type, attribute, before, object)} />
       <ArrowRight aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      <Was className="max-md:max-w-[45%]" text={valueText(type, attribute, after)} />
+      <Was className="max-md:max-w-[45%]" text={valueText(type, attribute, after, object)} />
       <span className="text-muted-foreground max-md:ml-auto">{ACTIONS[action]}</span>
     </li>
   )
