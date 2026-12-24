@@ -31,6 +31,8 @@ import type { DevConfig } from '@/shared/tunable'
 const STATUS_GAP = 12
 /** The row of the new version's button (NewVersion.tsx), with the gap under it (px): the status stands under it. */
 const NEW_VERSION_H = 48
+/** What a game has to set of the sound, under what every game has. */
+const isSound = ({ key }: SettingsSection) => key === 'sound'
 
 /** An online room: its code, and the link that brings another player into it. */
 /** A room to share: its code and link; `icon`: on a narrow screen, the share icon alone (to leave the bar's middle room). */
@@ -114,7 +116,7 @@ export default function GameBase({
   room?: Room | null
   music?: boolean
   menu?: ReactNode
-  /** The game's own settings, by kind: then there is no menu, but all of the settings in one dialog in two panes (SettingsPanel.tsx), with the sound before them and the account after them. */
+  /** The game's own settings, by kind: then there is no menu, but all of the settings in one dialog in two panes (SettingsPanel.tsx), with the sound before them (one of the game's by the key `sound` is told under it) and the account after them. */
   settings?: SettingsSection[]
   /** Done from that dialog, before 遇到问题. */
   deeds?: SettingsDeed[]
@@ -409,8 +411,8 @@ function SettingsMenu({
             open={isOpen}
             onOpenChange={cover}
             sections={[
-              { key: 'sound', name: t('shared.settings.sound'), icon: VolumeHighIcon, content: <SoundSettings /> },
-              ...sections,
+              { key: 'sound', name: t('shared.settings.sound'), icon: VolumeHighIcon, content: <SoundSettings>{sections.find(isSound)?.content}</SoundSettings> },
+              ...sections.filter((s) => !isSound(s)),
               ...(localesNow().length > 1 ? [{ key: 'language', name: t('shared.settings.language'), icon: LanguageSquareIcon, content: <LanguageSettings /> }] : []),
               ...(user ? [{ key: 'account', name: t('shared.settings.account'), icon: UserIcon, content: <AccountSettings /> }] : []),
             ]}

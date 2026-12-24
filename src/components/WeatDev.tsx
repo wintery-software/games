@@ -193,14 +193,15 @@ const first = (v: number | readonly number[]) => (typeof v === 'number' ? v : v[
 /** A number, or (`isWords`) a name. */
 /** What is heard now, and of what was told last, how many were not, and why. */
 function SoundFacts() {
-  const { voices, most, loops, cars, told } = soundState()
+  const { voices, most, loops, cars, kept, told } = soundState()
   const missed = (why: (typeof told)[number]['missed']) => told.filter((one) => one.missed === why).length
   return (
     <>
       <Fact name="单次音效">{`${voices} / ${most}`}</Fact>
       <Fact name="循环音效">{loops}</Fact>
       <Fact name="发声车辆">{cars}</Fact>
-      <Fact name="未播放" isWords>{`超出距离 ${missed('far')}，重复 ${missed('same')}，数量已满 ${missed('many')}，缺少文件 ${missed('none')}`}</Fact>
+      <Fact name="已解码音效">{`${Math.round(kept.bytes / 2 ** 20)} / ${Math.round(kept.most / 2 ** 20)} MB`}</Fact>
+      <Fact name="未播放" isWords>{`超出距离 ${missed('far')}，重复 ${missed('same')}，数量已满 ${missed('many')}，缺少文件 ${missed('none')}，过迟 ${missed('late')}`}</Fact>
     </>
   )
 }
