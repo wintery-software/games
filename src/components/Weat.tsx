@@ -72,7 +72,7 @@ import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
 import { keepPage } from '@/shared/keepPage'
 import { isPostponed, keepPageWhile, newerNow, onNewer, refresh, refreshByItself, WEAT_VERSION } from '@/shared/newVersion'
-import { type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
+import { type PadHold, type PadLayout, type PadPoint, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { RULES } from '@/weat/day'
 import { gunAt } from '@/weat/gear'
 import { namePartsOf } from '@/weat/say'
@@ -643,11 +643,13 @@ function Game() {
     },
     [play],
   )
+  // (The stick turns them any way round, evenly; the arrows, eight ways.)
+  const onPoint = useCallback<PadPoint>((x, y) => play?.setWay(x, y), [play])
   /** The stick's own. */
   const column = useRef<HTMLDivElement>(null)
   const hotbar = useRef<HTMLDivElement>(null)
   const hasGun = !!gunAt(shown.own.pack, shown.own.hand)
-  const pad = usePad(shown.drives ? DRIVING_PAD : hasGun ? GUN_PAD : PAD, onHold)
+  const pad = usePad(shown.drives ? DRIVING_PAD : hasGun ? GUN_PAD : PAD, onHold, null, onPoint)
 
   // The world under a finger or the mouse.
   const pointOf = (e: React.PointerEvent) => {
