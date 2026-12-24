@@ -58,13 +58,15 @@ class Bridges:
         self.at = {}
         self.walled = set()
 
-    def find(self, cells, level, skip):
+    def find(self, cells, level, skip, laid=None):
         """
         Which cells are a bridge's: (x, z, twice its height) -> its layer; their tops laid anew along each bridge, which
         rises and falls evenly from end to end, however it was measured. What stood under them of its piers is gone.
+        `laid`: where one was measured at all; what stands elsewhere where one is mapped (a lamp's post, a sign) is none.
         """
         found = defaultdict(dict)
-        for x, z in np.argwhere(self.under & ~skip):
+        near = np.ones_like(skip) if laid is None else ndimage.binary_dilation(laid, iterations=4)
+        for x, z in np.argwhere(self.under & ~skip & (True if laid is None else laid)):
             c = cells[x, z]
             is_part = np.isin(c & 63, (12, 13)) & (c >> 11 == 0) & ((c >> 6 & 7) < 2)
             tops = []
@@ -87,7 +89,7 @@ class Bridges:
                 if k == l: of[kind, w].append(g)
             lines = [(kind, w, g) for (kind, w), gs in of.items() for g in getattr(shapely.line_merge(unary_union(gs)), 'geoms', [shapely.line_merge(unary_union(gs))])]
             runs = [self.run(g, w, tops) for _, w, g in lines]
-            xs, zs = np.nonzero(self.masks[l] & ~skip)
+            xs, zs = np.nonzero(self.masks[l] & ~skip & near)
             at = shapely.points(xs + 0.5, zs + 0.5)
             far = np.array([shapely.distance(g, at) - w / 2 if r is not None else np.full(len(at), np.inf) for (_, w, g), r in zip(lines, runs)])
             if not np.isfinite(far).any(): continue

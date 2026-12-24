@@ -25,13 +25,14 @@ Where it lies is told by CENTRE and TURN_DEG, the same as in src/weat/geo.ts: me
 that the town's streets go along x and z.
 """
 import gzip, hashlib, io, json, math, os, pickle, struct, sys
+from collections import defaultdict
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(__file__))
 import weat_sure  # (before any shape is cut)
 from weat_corrections import corrected, raised
 from weat_part import IS_FIRST, PAD, PART, PART_SIZE, risen, sea_at, SIZE
-from weat_fine import ease, ramp
+from weat_fine import ease, pass_under, ramp
 
 CENTRE = (594362, 4134887)
 TURN_DEG = 31.88
@@ -604,6 +605,19 @@ def make(folder):
         highs[l] = np.round(nd.gaussian_filter(filled(seen_), 1.5) * 2) / 2
         mask &= nd.binary_dilation(np.isfinite(seen_), iterations=3) | over
     if not IS_FIRST:
+        # (Pieces of one street after another are one, however wide each: a bridge may begin where one ends.)
+        below = defaultdict(list)
+        for t, g, _ in ways:
+            if is_up(t) or t.get('tunnel') or t.get('area') == 'yes': continue
+            k = t.get('highway')
+            if k == 'service' or k in WIDE: below[t.get('name', k)].append((g, width_of(t)))
+            elif k in ('footway', 'cycleway', 'path', 'pedestrian'): below['on foot'].append((g, 2.2))
+            elif t.get('railway') == 'rail': below['rail'].append((g, 5))
+        joined = lambda gs: linemerge(gs) if len(gs) > 1 else gs[0]
+        below = [(m, max(w for _, w in gs)) for gs in below.values() for q in [joined([g for g, _ in gs])] for m in getattr(q, 'geoms', [q])]
+        lowest = np.full((SIZE, SIZE), np.inf)
+        for l, mask in masks.items(): lowest[mask] = np.minimum(lowest[mask], highs[l][mask])
+        pass_under(level, np.where(np.isfinite(lowest), lowest, np.nan), below)
         ups = [np.where(mask & (highs[l] - level >= 0.6), highs[l], np.nan) for l, mask in masks.items()]
         ease(level, street & ~np.logical_or.reduce([np.isfinite(d) for d in ups] or [np.zeros_like(street)]))
         for d in ups: ramp(level, street, d)
@@ -625,6 +639,7 @@ def make(folder):
 
     # ── The bridges ──
     deck = np.zeros((SIZE, SIZE), bool)
+    laid = deck.copy()
     walk_tops = {0: level}
     walk_top = level
     # The walls along their edges, in pieces a metre long: from where to where, and how high the bridge is there.
@@ -644,6 +659,7 @@ def make(folder):
         walk_tops[l] = np.where(is_up_there, high, level)
         walk_top = np.where(is_up_there, high, walk_top)
         deck |= mask
+        laid |= is_up_there
         ends = unary_union([LineString([g.interpolate(d - 0.4 if d else 0), g.interpolate(d if d else 0.4)]).buffer(b.area / g.length / 2 - 0.5, cap_style='flat') for k, b, g in decks if k == l and g.length > 1 for d in (0, g.length)])
         shape = unary_union([b for k, b, _ in decks if k == l]).buffer(1.3, join_style='mitre').buffer(-1.6, join_style='mitre')
         for p in getattr(shape, 'geoms', [shape]):
@@ -1003,6 +1019,7 @@ def make(folder):
     meta['roads'] = ways_in
     meta['bridgeWalls'] = bridge_walls
     meta['streets'] = street & ~deck
+    meta['decks'] = laid
     with open(f'{folder}/land.pickle', 'wb') as f: pickle.dump((cells, lines, meta, level), f)
 
 def block(folder):

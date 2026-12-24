@@ -894,7 +894,7 @@ def make(fine, cells, lines, meta, level, tools, town, photo, roof, block):
     # (Under a bridge it stays as it is, and so does the bridge.)
     bridges = weat_smooth.Bridges(town['ways'], town['width_of'], town['WIDE'])
     new[bridges.under] = level[bridges.under]
-    bridges.find(cells, level, skip)
+    bridges.find(cells, level, skip, meta.pop('decks', None))
     keep = streets.copy() if streets is not None else np.zeros_like(skip)
     for g in [g.buffer(3 if t.get('railway') else 1.6) for t, g, _ in town['ways'] if (t.get('railway') == 'rail' or t.get('highway') in ('footway', 'cycleway', 'path')) and not t.get('bridge')]:
         q, a = coverage(g, 4)

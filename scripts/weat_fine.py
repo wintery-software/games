@@ -9,10 +9,11 @@ import math, struct
 from collections import defaultdict
 import numpy as np
 import shapely
+from scipy import ndimage
 from shapely import STRtree
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.geometry.polygon import orient
-from shapely.ops import unary_union
+from shapely.ops import substring, unary_union
 
 from weat_part import SIZE
 
@@ -97,6 +98,38 @@ def ramp(level, street, deck):
             beside[q] += 0.5
             raised |= q
     level[m] = beside[m]
+
+def pass_under(level, deck, ways):
+    """
+    A way that goes under a bridge (`ways`: each line, and how wide) goes on there as it lies on either side of it: under
+    a bridge no ground is measured, and what is filled in from round there is as high as the banks the bridge stands on.
+    `deck`: how high the lowest bridge is, NaN off them.
+    """
+    is_over = ndimage.binary_dilation(np.isfinite(deck), iterations=2)
+    for g, w in ways:
+        at = np.arange(0, g.length, 1.0)
+        x, z = np.floor(shapely.get_coordinates(shapely.line_interpolate_point(g, at))).astype(int).T
+        is_in = (x >= 0) & (x < SIZE) & (z >= 0) & (z < SIZE)
+        x, z = np.clip(x, 0, SIZE - 1), np.clip(z, 0, SIZE - 1)
+        # (Between two bridges side by side there is little to go by: they are gone under as one.)
+        under = is_over[x, z] & is_in
+        parts, n = ndimage.label(under | ndimage.binary_closing(np.pad(under, UNDER_FROM * 2), iterations=UNDER_FROM + 1)[UNDER_FROM * 2:-UNDER_FROM * 2])
+        for i in range(1, n + 1):
+            run = np.nonzero(parts == i)[0]
+            a, b = run[0] - UNDER_FROM, run[-1] + UNDER_FROM
+            if a < 0 or b >= len(at) or not is_in[[a, b]].all() or is_over[x[[a, b]], z[[a, b]]].any(): continue
+            ends = level[x[[a, b]], z[[a, b]]]
+            over = deck[x[run], z[run]]
+            if not np.isfinite(over).any() or np.nanmin(over) - ends.max() < UNDER_LEAST: continue
+            (sx, sz), c = coverage(substring(g, at[a], at[b]).buffer(w / 2 + 0.6, cap_style='flat'), 4)
+            X, Z = np.nonzero(c >= 0.3)
+            X, Z = X + sx.start, Z + sz.start
+            along = shapely.line_locate_point(g, shapely.points(X + 0.5, Z + 0.5))
+            level[X, Z] = np.minimum(level[X, Z], np.round(np.interp(along, at[[a, b]], ends) * 2) / 2)
+
+# How far from under a bridge the ground is as it was measured, and how high over a way the bridge is at least (m).
+UNDER_FROM = 5
+UNDER_LEAST = 3
 
 def coverage(g, K=8, size=SIZE):
     """How much of each cell a shape covers, on a grid `size` wide: where it begins, and a grid of it."""
