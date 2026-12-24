@@ -446,6 +446,8 @@ const THING_SLACK_PX = 26
 const PIN_IN_PX = 10
 /** A point on the way to a thing is come to within this (m). */
 const CAME_R = 0.25
+/** And so near the last of them they are at it, whether or not the thing is then at hand (m). */
+const THERE_R = 0.1
 /** How soon the camera, moved aside, is back at the player once they go on (1/s): a spring that does not swing. */
 const BACK_K = 9
 /** So long after a blow or a shot, or after the mouse has moved with a gun in hand, they still aim (ms): the camera that follows them keeps still. */
@@ -3801,7 +3803,8 @@ export class Play {
     if (this.errand && !push) {
       const e = this.errand
       if ('thing' in e) {
-        while (e.way.length && Math.hypot(e.way[0].x - me.x, e.way[0].z - me.z) < CAME_R) e.way.shift()
+        // (The last of it they walk to until the thing is at hand: a little short of there, it may not be.)
+        while (e.way.length && Math.hypot(e.way[0].x - me.x, e.way[0].z - me.z) < (e.way.length > 1 || this.isAtHand(e.thing) ? CAME_R : THERE_R)) e.way.shift()
         if (!e.way.length || e.stuckS > STUCK_S) {
           // (Once they are up from where they sat or lay.)
           if (!this.spot) {
