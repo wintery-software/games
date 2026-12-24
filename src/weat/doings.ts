@@ -3,19 +3,20 @@
 // each of them then does is the thing's act on the server (roomActs.ts).
 
 import type { Key, Said } from '../i18n/keys'
+import { type Fee, feeOf } from './economy'
 import { doneOf, errandSaid, type Errand, type ErrandsTaken, isDue, nextRoundAt, type Offer, openOffers, roundOf } from './errands'
 import type { Pack } from './gear'
 import { isKeptIn, type StoreKind } from './home'
-import { SURGERY_COINS } from './medical'
 import { FARS_M } from './range'
 import type { Fixture, RoomPlan } from './rooms'
-import { CRATES_MOST, isWorkLeft, movedNow, PAY_CRATE, type Work } from './work'
+import { cratePay, CRATES_MOST, isWorkLeft, movedNow, type Work } from './work'
 
 /** `name`, `values`: what it is called. `ask`: what is asked of the thing's act; nothing: what it does by itself. `isOff`: there is nothing to do it with now. `coins`: what it brings in. `price`: what it costs. */
 export type Doing = { name: Key; values?: Said[1]; ask?: Record<string, unknown>; isOff?: boolean; coins?: number; price?: number }
+type Listed = Omit<Doing, 'price'> & { price?: Fee }
 
 /** By a fixture's `does`, the first what it is there for. */
-const DOINGS: Record<string, readonly Doing[]> = {
+const DOINGS: Record<string, readonly Listed[]> = {
   enter: [{ name: 'weat.do.enter' }],
   leave: [{ name: 'weat.do.leave' }],
   cupboard: [{ name: 'weat.do.open' }, { name: 'weat.do.putFood', ask: { putAll: true } }],
@@ -35,7 +36,7 @@ const DOINGS: Record<string, readonly Doing[]> = {
   stow: [{ name: 'weat.do.stow' }],
   search: [{ name: 'weat.do.search' }],
   treat: [{ name: 'weat.do.treat' }],
-  surgery: [{ name: 'weat.do.surgery', price: SURGERY_COINS }],
+  surgery: [{ name: 'weat.do.surgery', price: 'fee/surgery' }],
   drive: [{ name: 'weat.do.drive' }],
   lane: [{ name: 'weat.do.newPaper' }, ...FARS_M.map((far) => ({ name: 'weat.unit.metres' as const, values: { n: far }, ask: { far } }))],
 }
@@ -45,7 +46,7 @@ const CHANGE: readonly Doing[] = [{ name: 'weat.do.change' }]
 /** `plan`: the room the thing is in; none: out on the land, where the doors are. `pack` and `coins`: what the player has with them. */
 export function doingsOf({ does }: Fixture, plan?: RoomPlan, pack?: Pack, coins = Infinity): readonly Doing[] {
   if (does === 'dress' && !plan?.isPrivate) return CHANGE
-  const doings = (does && DOINGS[does]) || []
+  const doings = ((does && DOINGS[does]) || []).map(({ price, ...doing }): Doing => (price ? { ...doing, price: feeOf(price) } : doing))
   if (!pack) return doings
   return doings.map((doing) => (coins < (doing.price ?? 0) || (doing.ask?.putAll && !pack.some((s) => s && isKeptIn(does as StoreKind, s.kind))) ? { ...doing, isOff: true } : doing))
 }
@@ -72,6 +73,6 @@ export function errandDoings(board: string, player: string, { errand, errandsTak
 export function workDoings(does: 'haul' | 'stow', { work, isLoaded }: { work?: Work; isLoaded: boolean }, now: number): readonly Doing[] {
   if (does === 'haul' && isLoaded) return [{ name: 'weat.do.putBack' }]
   if (!isLoaded && !isWorkLeft(work, now)) return [renewed(now)]
-  if (does === 'haul') return [{ name: 'weat.errand.soFar', values: { errand: ['weat.do.haul'], done: movedNow(work, now), n: CRATES_MOST }, coins: PAY_CRATE }]
-  return [{ name: 'weat.do.stow', coins: PAY_CRATE, isOff: !isLoaded }]
+  if (does === 'haul') return [{ name: 'weat.errand.soFar', values: { errand: ['weat.do.haul'], done: movedNow(work, now), n: CRATES_MOST }, coins: cratePay() }]
+  return [{ name: 'weat.do.stow', coins: cratePay(), isOff: !isLoaded }]
 }

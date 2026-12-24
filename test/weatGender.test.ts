@@ -3,7 +3,8 @@ import { beforeAll, describe, expect, test } from 'vitest'
 import { doingsOf } from '@/weat/doings'
 import { type Player, World } from '@/weat/game'
 import { GENDERS, isGender } from '@/weat/gender'
-import { SURGERY_COINS, SURGERY_S } from '@/weat/medical'
+import { feeOf } from '@/weat/economy'
+import { SURGERY_S } from '@/weat/medical'
 import { genderOf, tonesOf } from '@/weat/model'
 import type { FromWorld } from '@/weat/net'
 import { personGeometry } from '@/weat/personModel'
@@ -12,7 +13,10 @@ import { planOf } from '@/weat/rooms/all'
 import { AID_ID } from '@/weat/rooms/sites'
 import { Sandbox } from '@/weat/sandbox'
 import { spotsOf } from '@/weat/spots'
+import './weatEconomy'
 import { through, VILLAGE } from './weatVillage'
+
+const SURGERY_COINS = feeOf('fee/surgery')
 
 let sandbox: Sandbox
 beforeAll(async () => {

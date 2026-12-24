@@ -10,6 +10,7 @@ import type { News } from '@/weat/net'
 import { PRICE_TIMES, QUALITIES, rollQuality, type Quality } from '@/weat/quality'
 import { Sandbox } from '@/weat/sandbox'
 import { broughtTo, goodsOf, priceAt, qualityOf, SHOPS, truckOf } from '@/weat/shops'
+import './weatEconomy'
 import { dropOf } from '@/weat/zombies'
 import { VILLAGE } from './weatVillage'
 
@@ -153,14 +154,14 @@ describe('what is come by', () => {
   test('in a shop it is one quality a truck, dearer and fewer the better it is', () => {
     const [shop] = SHOPS
     const seen = new Set<Quality>()
-    for (const good of goodsOf(shop.kind))
+    for (const good of goodsOf(shop))
       for (let i = 0; i < 40; i++) {
         const truck = truckOf(NOW) + i
         const q = qualityOf(shop, good, truck)
         seen.add(q)
         if (!isGraded(good)) expect(q).toBe(0)
-        expect(priceAt(shop.kind, good, q) / priceAt(shop.kind, good)).toBeCloseTo(PRICE_TIMES[q], 0)
-        if (q === 4) expect(broughtTo(shop, good, truck) * priceAt(shop.kind, good, q)).toBeLessThan(Math.max(1000, priceAt(shop.kind, good, q) + 1))
+        expect(priceAt(shop, good, q) / priceAt(shop, good)).toBeCloseTo(PRICE_TIMES[q], 0)
+        if (q === 4) expect(broughtTo(shop, good, truck) * priceAt(shop, good, q)).toBeLessThan(Math.max(1000, priceAt(shop, good, q) + 1))
       }
     expect(seen).toEqual(new Set(QUALITIES))
   })

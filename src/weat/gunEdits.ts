@@ -1,11 +1,12 @@
 // The guns' numbers, as edited on Weat's own admin page (components/WeatAdmin.tsx): what may be set of each, and what is
-// put in place of the numbers there are (guns.ts, shops.ts, loot.ts), on the server and on every page alike. Only what is
+// put in place of the numbers there are (guns.ts, shops.ts, loot.ts), on the server and on every page alike. (What it costs
+// is with all other prices: economy.ts.) Only what is
 // not as it was is kept (worker/weatGuns.ts): a gun, or a number, new in the code is there to edit by itself.
 
 import { forgetGear } from './gear'
 import { GUNS, type Gun, type GunKind } from './guns'
 import { BOXES } from './loot'
-import { LACKS, lackOf, PRICES } from './shops'
+import { LACKS, lackOf } from './shops'
 
 /** `isShare`: kept as a share of 1, and told in hundredths. */
 type Of = { name: string; unit?: string; min: number; max: number; isWhole?: boolean; isShare?: boolean }
@@ -45,9 +46,8 @@ export const GUN_FIELD_GROUPS = [
     },
   },
   {
-    name: '价格与稀有程度',
+    name: '稀有程度',
     fields: {
-      price: { name: '价格', unit: '金币', min: 1, max: 1_000_000, isWhole: true, read: (k) => PRICES[k] ?? 0, write: (k, v) => void (PRICES[k] = v) },
       lack: { name: '枪店缺货率', isShare: true, unit: '%', min: 0, max: 1, read: lackOf, write: (k, v) => void (LACKS[k] = v) },
       locker: inBox('locker', '储物柜'),
       evidence: inBox('evidence', '证物柜'),

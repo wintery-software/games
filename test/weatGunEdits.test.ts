@@ -1,16 +1,18 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 
+import { setEconomy } from '@/weat/economy'
 import { World } from '@/weat/game'
 import { gearIn, kgOf, newPack, newStack, type Pack } from '@/weat/gear'
 import { GUN_DEFAULTS, GUN_FIELD_KEYS, GUN_KINDS, gunEditsOf, gunNumberFrom, gunTextOf, isGunNumber, setGunEdits } from '@/weat/gunEdits'
 import { type Gun, GUNS } from '@/weat/guns'
 import { BOXES } from '@/weat/loot'
 import { Sandbox } from '@/weat/sandbox'
-import { broughtTo, lackOf, priceAt, SHOPS } from '@/weat/shops'
+import { broughtTo, lackOf, SHOPS } from '@/weat/shops'
+import { ECONOMY } from './weatEconomy'
 import { VILLAGE } from './weatVillage'
 
-afterEach(() => setGunEdits({}))
+afterEach(() => (setGunEdits({}), setEconomy(ECONOMY)))
 const gun = (kind: (typeof GUN_KINDS)[number], q?: 4) => gearIn(newStack(kind, 0, 1, q)) as Gun
 
 describe('the numbers of the guns', () => {
@@ -28,23 +30,22 @@ describe('the numbers of the guns', () => {
   it('once edited hold in the hand, in the shop and in the boxes, whatever the quality; and are as they were again', () => {
     const was = structuredClone(GUNS)
     const [plain, best] = [gun('pistol').damage, gun('pistol', 4).damage]
-    const price = priceAt('guns', 'pistol')
     const shares = structuredClone(BOXES.evidence.shares)
-    setGunEdits({ pistol: { damage: 200, holds: 40, price: 5, kg: 2, evidence: 9 } })
+    setGunEdits({ pistol: { damage: 200, holds: 40, kg: 2, evidence: 9 } })
     expect([gun('pistol').damage, gun('pistol', 4).damage, gun('pistol').holds]).toEqual([200, 360, 40])
-    expect([priceAt('guns', 'pistol'), kgOf([newStack('pistol', 0)] as Pack), (BOXES.evidence.shares as Record<string, number>).pistol]).toEqual([5, 2, 9])
+    expect([kgOf([newStack('pistol', 0)] as Pack), (BOXES.evidence.shares as Record<string, number>).pistol]).toEqual([2, 9])
     expect(GUNS.revolver).toMatchObject(was.revolver)
     setGunEdits({ revolver: { damage: 1 } })
-    expect([gun('pistol').damage, gun('pistol', 4).damage, priceAt('guns', 'pistol'), gun('revolver').damage]).toEqual([plain, best, price, 1])
+    expect([gun('pistol').damage, gun('pistol', 4).damage, gun('revolver').damage]).toEqual([plain, best, 1])
     setGunEdits({})
     for (const k of GUN_KINDS) expect(GUNS[k]).toMatchObject(was[k])
     expect(BOXES.evidence.shares).toMatchObject(shares)
   })
   it('of how often the shop has none stands by itself: a new price changes nothing of it', () => {
-    const shop = SHOPS.find((s) => s.kind === 'guns')!
+    const shop = SHOPS.find((s) => s.id === 'reeds')!
     const came = (kind: 'pistol') => Array.from({ length: 300 }, (_, truck) => broughtTo(shop, kind, truck)).filter(Boolean).length
     const lack = lackOf('pistol')
-    setGunEdits({ pistol: { price: 90_000 } })
+    setEconomy({ ...ECONOMY, '': { ...ECONOMY[''], pistol: 90_000 } })
     expect(lackOf('pistol')).toBe(lack)
     setGunEdits({ pistol: { lack: 1 } })
     expect(came('pistol')).toBe(0)
