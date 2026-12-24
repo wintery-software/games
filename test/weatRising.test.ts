@@ -12,12 +12,12 @@ import { solidsOf } from '@/weat/solids'
 import { farOfLane } from '@/weat/traffic'
 import { PLAYER_H, PLAYER_R } from '@/weat/walk'
 import { through } from './weatVillage'
-import { wholeLand } from './weatWholeLand'
+import { squaresHere, wholeLand } from './weatWholeLand'
 
 const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
 const made = parkPlanes(await wholeLand())
 const land = survivorsLand(made)
-const grid = new Grid(land.chunk, solidsOf(land))
+const grid = new Grid(squaresHere(land), solidsOf(land))
 const isFree = (p: { x: number; y: number; z: number }) => !grid.isBlocked(p.x - PLAYER_R, p.y, p.z - PLAYER_R, p.x + PLAYER_R, p.y + PLAYER_H, p.z + PLAYER_R)
 const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
 

@@ -4,12 +4,12 @@
 
 import { expect, test } from 'vitest'
 
-import { Grid, HEIGHT, isJoined, isLand, LAND_FROM, LAND_PARTS, LAND_TO, PART_SIZE, SQUARES } from '@/weat/grid'
+import { Grid, HEIGHT, isJoined, isLand, LAND_FROM, LAND_TO, PART_SIZE, SQUARES } from '@/weat/grid'
 import { kindOf } from '@/weat/kinds'
 import { survivorsLand } from '@/weat/shut'
 import { solidsOf } from '@/weat/solids'
 import { floorAt, isBlockedAt, walk } from '@/weat/walk'
-import { wholeLand } from './weatWholeLand'
+import { isHere, PARTS_HERE, wholeLand } from './weatWholeLand'
 
 const land = await wholeLand()
 /** With what those who came through the war have put on it. */
@@ -53,11 +53,11 @@ test('is whole, and all of it is reached on foot', () => {
   for (let c = 0; c < SQUARES; c++) for (const cell of land.chunk(c)) if (cell && !kindOf(cell)) throw new Error(`square ${c} holds ${cell}`)
   // (Downtown lies apart from the rest: from the first of its roads.)
   const grid = new Grid(land.chunk)
-  const seen = new Set([land.birthplace, ...land.roads.filter((r) => !isJoined(land.birthplace, { x: r[0], z: r[1] })).slice(0, 1).map(([x, z]) => ({ x: x + 0.5, z: z + 0.5 }))].flatMap((from) => [...walked(grid, from)]))
+  const seen = new Set([land.birthplace, ...land.roads.filter((r) => !isJoined(land.birthplace, { x: r[0], z: r[1] })).slice(0, 1).map(([x, z]) => ({ x: x + 0.5, z: z + 0.5 }))].flatMap((from) => [...walked(grid, from, undefined, undefined, isHere)]))
   const columns = new Set([...seen].map((at) => Math.floor(at / HEIGHT / 2)))
   expect(land.roads.length).toBeGreaterThan(300)
-  expect(land.roads.filter(([x, z]) => !columns.has(columnOf(x, z)))).toEqual([])
-  expect(columns.size / LAND_PARTS.length / PART_SIZE ** 2).toBeGreaterThan(0.95)
+  expect(land.roads.filter(([x, z]) => isHere(x, z) && !columns.has(columnOf(x, z)))).toEqual([])
+  expect(columns.size / PARTS_HERE.length / PART_SIZE ** 2).toBeGreaterThan(0.95)
   // (Floors over floors: the insides, up to the roofs; the airfield has none.)
   expect(seen.size / columns.size).toBeGreaterThan(1.05)
 }, 240_000)

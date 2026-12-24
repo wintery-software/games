@@ -348,12 +348,12 @@ export class Roads {
     return with_
   }
 
-  /** Where no car gets by on any of the streets, on the ground as it is. */
-  shutOn(grid: Grid): Point[] {
+  /** Where no car gets by on any of the streets, on the ground as it is; not looked at where it is `isAsMade`. */
+  shutOn(grid: Grid, isAsMade: (x: number, z: number) => boolean = () => false): Point[] {
     this.forget()
     return this.roads.flatMap((_, n) => {
       const { dots, length, v } = this.stretch(n)
-      const work = this.timesOf(n, grid, [], [], () => false)
+      const work = this.timesOf(n, grid, [], [], isAsMade)
       let is = work.next()
       while (!is.done) is = work.next()
       const times = is.value

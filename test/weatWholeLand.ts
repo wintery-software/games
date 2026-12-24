@@ -5,15 +5,21 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 
 import { LAND_PARTS, PART_SIZE } from '@/weat/grid'
-import { LAND_URL, LAND_URLS, readLand } from '@/weat/land'
+import { type Land, LAND_URL, LAND_URLS, readLand } from '@/weat/land'
 
 export const PARTS_HERE = LAND_PARTS.filter((_, i) => !LAND_URLS[i].startsWith('/weat/city/'))
+
+/** Whether (x, z) is on one of them, and so far from its edges (m). */
+export const isHere = (x: number, z: number, by = 0) => PARTS_HERE.some(([x0, z0]) => x >= x0 + by && x < x0 + PART_SIZE - by && z >= z0 + by && z < z0 + PART_SIZE - by)
 
 export async function wholeLand() {
   const land = readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))), async (url) => new Response(readFileSync(`public${url}`)))
   await land.parts!.round(PARTS_HERE.map(([x, z]) => ({ x: x + PART_SIZE / 2, z: z + PART_SIZE / 2 })))
-  return land
+  // (Nor do its roads lead into the others.)
+  return { ...land, roads: land.roads.filter(([x, z]) => isHere(x, z)) }
 }
+/** Its squares, those that wait for a part that is not here not known, as in the game. */
+export const squaresHere = (land: Land) => (c: number) => (land.parts?.isReady(c) === false ? null : land.chunk(c))
 
 /** A lane that lies wholly in the first part, along the city's own streets: the freeways are in the others. */
 export const isInFirstPart = ({ at }: { at: readonly number[] }) => at.every((v) => v >= 0 && v <= PART_SIZE)

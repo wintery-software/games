@@ -13,7 +13,7 @@ import type { News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import { type Car, CARS_MAX, dotsOf, type Lane, laneAt, ramHarm } from '@/weat/traffic'
 import { freeNear, isBlockedAt, PLAYER_R, walk } from '@/weat/walk'
-import { isInFirstPart, wholeLand } from './weatWholeLand'
+import { isHere, isInFirstPart, wholeLand } from './weatWholeLand'
 
 const lanes: readonly Lane[] = LANES
 const land = await wholeLand()
@@ -70,7 +70,9 @@ describe('the lanes', () => {
     const steps: string[] = []
     const blocked = new Set<number>()
     const dots = (lane: number) => dotsOf(lanes[lane])
+    const isAllHere = ({ at }: Lane) => at.every((_, i) => i % 2 || isHere(at[i], at[i + 1]))
     lanes.forEach(({ at }, lane) => {
+      if (!isAllHere(lanes[lane])) return
       let y = laneAt(grid, lanes, dots, lane, 0)
       for (let i = 2; i < at.length; i += 2) {
         const [x0, z0, x1, z1] = at.slice(i - 2, i + 2)
@@ -86,7 +88,7 @@ describe('the lanes', () => {
       }
     })
     expect(steps).toEqual([])
-    expect(blocked.size).toBeLessThan(lanes.length * 0.01)
+    expect(blocked.size).toBeLessThan(lanes.filter(isAllHere).length * 0.01)
     for (const lane of blocked) {
       const w = make()
       alone(w)
