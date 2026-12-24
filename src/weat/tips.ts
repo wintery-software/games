@@ -5,17 +5,21 @@
 // the one kept there (worker/weatTips.ts).
 
 import en from '../i18n/en/weat/tips'
+import es from '../i18n/es/weat/tips'
+import ja from '../i18n/ja/weat/tips'
+import ko from '../i18n/ko/weat/tips'
 import { isLocale, type Locale, SOURCE_LOCALE } from '../i18n/locales'
 import zhCN from '../i18n/zh-CN/weat/tips'
+import zhTW from '../i18n/zh-TW/weat/tips'
 
 /** A list for each language, or for those of them that were edited. */
 export type Tips = Record<Locale, readonly string[]>
 export type EditedTips = Partial<Tips>
 
-export const TIPS: Tips = { 'zh-CN': zhCN, en }
+export const TIPS: Tips = { 'zh-CN': zhCN, en, 'zh-TW': zhTW, ja, ko, es }
 
 /** The longest one may be (two lines on a phone held upright), and the most there may be. */
-export const TIP_MAX: Record<Locale, number> = { 'zh-CN': 40, en: 90 }
+export const TIP_MAX: Record<Locale, number> = { 'zh-CN': 40, en: 90, 'zh-TW': 40, ja: 50, ko: 60, es: 90 }
 export const TIPS_MAX = 500
 
 /** A list as it is kept: each trimmed, or null if it is none (nothing in it, one empty, too long or there twice, too many). */

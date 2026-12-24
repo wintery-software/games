@@ -9,7 +9,7 @@ export default {
     carry: '送货 {place}',
     back: '返回 {place}',
     /** How many are to be killed. */
-    zombies: '僵尸 ×{n}',
+    zombies: '丧尸 ×{n}',
     take: '接受',
     handIn: '交付',
     quit: '放弃',

@@ -3,7 +3,7 @@
 
 import { BLEED_HARM, BLEED_S, CRITICAL_TIMES, STUN_S } from './affixes'
 import { ofCar, sizeOf } from './cars'
-import type { EffectKind } from './effectKinds'
+import { biteOf, effectOf, isBiteDue, type EffectKind } from './effectKinds'
 import type { Weapon } from './gear'
 import type { Gun } from './guns'
 import { HEIGHT, isSomewhere, type Grid } from './grid'
@@ -121,6 +121,8 @@ const BLAST_V = 11
 /** A wound is felt so often (s). */
 const BLEED_EVERY_S = 1
 const APART = 0.55
+/** Razor wire stops none of them: it does to them what it does to a man. */
+const WIRE = effectOf('wire')
 /** Farther than this from all, out of sight, it comes on so fast (m/s), so that no one waits a minute for the first. */
 const UNSEEN_R = 27
 const UNSEEN_V = 2
@@ -162,7 +164,7 @@ class Field {
           if (!isSomewhere(x, z)) continue
           // They come from there to here: down to it at most so far, or up a step.
           const y = grid.floorUnder(x + 0.5, z + 0.5, this.floor[i] + DROP - 1)
-          if (this.floor[i] - y > CLIMB || grid.isBlocked(x + 0.5 - R, y, z + 0.5 - R, x + 0.5 + R, y + 1.6, z + 0.5 + R)) continue
+          if (this.floor[i] - y > CLIMB || grid.isBlocked(x + 0.5 - R, y, z + 0.5 - R, x + 0.5 + R, y + 1.6, z + 0.5 + R, true)) continue
           this.far[j] = far
           this.floor[j] = y
           next.push(j)
@@ -417,6 +419,8 @@ export class Horde {
     this.come(prey.filter((p) => !p.isFolk), night)
     for (const id of this.fields.keys()) if (!prey.some((p) => p.id === id)) this.fields.delete(id)
     for (const z of [...this.all.values()]) if (z.bleeds) this.bleed(z, dt)
+    // (Told as a wound's: it breaks off no blow of theirs.)
+    if (isBiteDue(WIRE, this.time, dt)) for (const z of [...this.all.values()]) if (this.all.has(z.id) && z.under === null && this.isInWire(z)) this.strike(z, biteOf(WIRE), null, { is: 'bleeding' })
     for (const z of [...this.all.values()]) if (this.all.has(z.id)) this.turn(z, prey, night, dt)
     this.part(prey)
     for (const s of [...this.spits]) {
@@ -456,9 +460,10 @@ export class Horde {
       }
     }
   }
-  private isRoom(x: number, y: number, z: number, h: number) {
-    return !this.host.grid().isBlocked(x - R, y, z - R, x + R, y + h, z + R)
+  private isRoom(x: number, y: number, z: number, h: number, isOnFoot = false) {
+    return !this.host.grid().isBlocked(x - R, y, z - R, x + R, y + h, z + R, isOnFoot)
   }
+  private isInWire = ({ x, y, z, kind, level }: Zombie) => this.host.grid().hasWire(x - R, y, z - R, x + R, y + zombieOf(kind, level).h, z + R)
 
   // ── One of them ──
 
@@ -551,6 +556,7 @@ export class Horde {
   private go(z: Zombie, dx: number, dz: number, v: number, dt: number) {
     const far = Math.hypot(dx, dz)
     if (far < 1e-3) return false
+    if (this.isInWire(z)) v *= WIRE.pace!
     const k = Math.min(1, (v * dt) / far)
     this.face(z, dx, dz)
     const { x, z: was } = z
@@ -568,9 +574,9 @@ export class Horde {
       const [x, k] = [z.x + mx, z.z + mz]
       if (!isSomewhere(Math.floor(x), Math.floor(k))) continue
       let { y } = z
-      if (grid.isBlocked(x - R, y, k - R, x + R, y + h, k + R)) {
+      if (grid.isBlocked(x - R, y, k - R, x + R, y + h, k + R, true)) {
         y = floorAt(grid, [], x, k, z.y + climb, R).y
-        if (y <= z.y || !this.isRoom(x, y, k, h)) continue
+        if (y <= z.y || !this.isRoom(x, y, k, h, true)) continue
         if (y - z.y > CRAWL_CLIMB) z.stunS = CLIMB_S
       } else if (z.y - floorAt(grid, [], x, k, z.y + 0.05, R).y > DROP) continue
       Object.assign(z, { x, y, z: k, isMoved: true })
