@@ -272,6 +272,8 @@ const RED_S = 0.22
 /** Whom nothing hurts for now is seen and unseen in turn, each for so long (ms). */
 const BLINK_MS = 110
 const LOSS_S = 1
+/** How long the sparks of a critical blow are seen (s): their film (styles/pixel.css), and a little more. */
+const SPARK_S = 0.42
 /** How long any word told over the world takes to go, at its end (s). */
 const FADE_S = 0.33
 /** A word told among others: its size, and how far up out of their way it is. And how fast it goes there. */
@@ -761,7 +763,7 @@ export class Play {
   private isCatchingUp = false
   /** How fast the player goes now (m/s). */
   private going = { x: 0, z: 0 }
-  private losses: { x: number; y: number; z: number; s: number; word: HTMLElement; row?: Row; lastsS: number }[] = []
+  private losses: { x: number; y: number; z: number; s: number; word: HTMLElement; row?: Row; lastsS: number; /** Stays where it is. */ isStill?: true }[] = []
   private seen = { x: 0, y: 0, z: 0 }
   /** What the camera looks at before it is moved aside: the player, or the room they are in. */
   private lookedAt = { x: 0, z: 0 }
@@ -2308,7 +2310,8 @@ export class Play {
   private hurt(n: Extract<News, { t: 'hurt' }>) {
     this.stage.effects.wound(n.x, n.y, n.z, n.damage)
     // (From over their name.)
-    this.losses.push({ x: n.x, y: n.y + PLAYER_H + 0.75, z: n.z, s: 0, word: this.word(LOSS, `-${n.damage}`), lastsS: LOSS_S })
+    if (n.is) this.spark(n.x, n.y + PLAYER_H * 0.55, n.z)
+    this.losses.push({ x: n.x, y: n.y + PLAYER_H + 0.75, z: n.z, s: 0, word: n.is ? this.criticalWord(`-${n.damage}`) : this.word(LOSS, `-${n.damage}`), lastsS: LOSS_S })
     if (!this.isCatchingUp) setTimeout(() => this.sound('hurt', n.x, n.y, n.z), HURT_LATE_MS)
     const p = this.players.get(n.id)
     // (Struck by a player: as a zombie is.)
@@ -2337,6 +2340,19 @@ export class Play {
   private gainOf({ kind, q, n }: Pick<Drop, 'kind' | 'q' | 'n'>, x: number, y: number, z: number) {
     this.gain(kind === 'coins' ? this.word(COINS, `+${n}`) : this.gearWord(GOT, { kind, q, n }), x, y, z)
   }
+  /** What a critical blow took: it leaps out, and settles. */
+  private criticalWord(text: string) {
+    const word = this.word(CRITICAL)
+    const e = document.createElement('div')
+    e.className = 'critical-number'
+    e.textContent = `${text}!`
+    word.append(e)
+    return word
+  }
+  /** Where a critical blow struck: its sparks, a film baked beforehand (vfx/weat/spark.py). */
+  private spark(x: number, y: number, z: number) {
+    this.losses.push({ x, y, z, s: 0, word: this.word('critical-spark'), lastsS: SPARK_S, isStill: true })
+  }
   private zombieHurt(n: Extract<News, { t: 'zombieHurt' }>) {
     const z = this.zombies.get(n.id)
     if (!z) return
@@ -2352,7 +2368,9 @@ export class Play {
     this.stage.effects.gore(z.x, z.y + h * 0.55, z.z, n.damage)
     // (The player's own blows are counted. A swing through several jolts the ground once.)
     if (n.by === this.me?.id) {
-      this.losses.push({ x: z.x + (Math.random() - 0.5) * 0.4, y: z.y + h + 0.35, z: z.z, s: 0, word: this.word(n.is === 'critical' ? CRITICAL : isWound ? WOUND : n.isLeap ? LEAPT : BLOW, `${n.damage}`), lastsS: LOSS_S })
+      const isCritical = n.is === 'critical'
+      if (isCritical) this.spark(z.x, z.y + h * 0.55, z.z)
+      this.losses.push({ x: z.x + (Math.random() - 0.5) * 0.4, y: z.y + h + 0.35, z: z.z, s: 0, word: isCritical ? this.criticalWord(`${n.damage}`) : this.word(isWound ? WOUND : n.isLeap ? LEAPT : BLOW, `${n.damage}`), lastsS: LOSS_S })
       if (!isWound && this.joltedFor !== this.swungAt) this.stage.jolt(0.1 + n.damage / 500), (this.joltedFor = this.swungAt)
     }
     if (!isWound && n.health > 0) this.voices.hurt(z)
@@ -4129,7 +4147,7 @@ export class Play {
       l.s += dt
       const k = Math.min(1, l.s / LOSS_S)
       // Up fast, then slower, and gone.
-      const y = l.y + 1.1 * (1 - (1 - k) ** 3)
+      const y = l.isStill ? l.y : l.y + 1.1 * (1 - (1 - k) ** 3)
       if (l.row) rows.push({ row: l.row, word: l.word, ...this.stage.toPage(l.x, y, l.z) })
       else this.setWord(l.word, l.x, y, l.z)
       l.word.style.opacity = String(Math.min(1, (l.lastsS - l.s) / FADE_S))

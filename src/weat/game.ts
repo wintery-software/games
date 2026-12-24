@@ -396,7 +396,7 @@ export class World {
       eyes: () => [...this.players.values()].flatMap((p) => { const at = this.eyeOf(p); return at ? { ...at, livedS: p.life.s } : [] }),
       // (Not where it is safe, nor just up again; nor one's own team.)
       foes: (by) => this.foesIn(by) ?? this.everyone().filter((p) => p.id !== by && !this.teams.isMate(by, p.id) && p.drives === null && !isProof(p.effects) && !isGuarded(p) && !this.indoors.planFor(p)?.isSafe),
-      strike: (id, by, damage, push) => this.struck(this.someone(id)!, this.someone(by)!, damage, push),
+      strike: (id, by, damage, push, is) => this.struck(this.someone(id)!, this.someone(by)!, damage, push, is),
       car: (from, x, z, rise, range) => this.traffic.inWay(from, x, z, rise, range),
       // (What they wear takes off some of it.)
       hurt: (id, damage, cause, from) => { const p = this.someone(id)!; const k = this.throughCar(p, damage, from); if (k) this.hurt(p, damage * k * (1 - guard(p).value), cause); return k > 0 },
@@ -1345,15 +1345,15 @@ export class World {
     if (isProof(p.effects)) (p.effects = withoutProof(p.effects)), this.ownNew(p)
   }
   /** Struck by another player's weapon, and thrown so far (m). */
-  private struck(p: Here, by: Here, damage: number, push: { x: number; z: number }) {
+  private struck(p: Here, by: Here, damage: number, push: { x: number; z: number }, is?: 'critical') {
     // (Those who work in a room stand their ground.)
-    if (this.staff.all.has(p.id)) return this.staff.struck(by), this.hurt(p, damage, { what: 'player', by: { id: by.id, name: by.name } })
+    if (this.staff.all.has(p.id)) return this.staff.struck(by), this.hurt(p, damage, { what: 'player', by: { id: by.id, name: by.name } }, is)
     p.budget = Math.min(BUDGET_MAX * p.pace, p.budget + Math.hypot(push.x, push.z))
     this.news.push({ t: 'thrown', id: p.id, x: round(push.x * BLOW_V), z: round(push.z * BLOW_V), isLow: true })
     this.folk.struck(p.id, by.id, { x: push.x * BLOW_V, z: push.z * BLOW_V })
     const held = by.pack[by.hand]?.kind ?? null
     if (!p.isFolk && gunAt(by.pack, by.hand)) damage *= ON_PLAYERS
-    this.hurt(p, damage * (1 - guard(p).value), { what: 'player', by: { id: by.id, name: by.name }, gear: isFists(held) ? undefined : held! })
+    this.hurt(p, damage * (1 - guard(p).value), { what: 'player', by: { id: by.id, name: by.name }, gear: isFists(held) ? undefined : held! }, is)
   }
   private isStaggering = (p: Here) => this.time < (p.staggersUntil ?? 0)
   private swing(p: Here, facing: number) {
@@ -1856,10 +1856,10 @@ export class World {
     if (fuse > 0.5) this.news.push({ t: 'bomb', id: b.id, x: round(x), y: round(this.grid.floorUnder(x, z, y)), z: round(z), fuse, from: [round(from[0]), round(from[1]), round(from[2])] })
   }
 
-  private hurt(p: Here, damage: number, cause: Cause) {
+  private hurt(p: Here, damage: number, cause: Cause, is?: 'critical') {
     if (damage <= 0 || p.isSafe || p.isDown || isProof(p.effects) || isGuarded(p) || this.time < p.rideUntil) return
     const at = { x: round(p.x), y: round(p.y), z: round(p.z) }
-    this.news.push({ t: 'hurt', id: p.id, ...at, damage: Math.ceil(Math.max(1, Math.min(damage, p.health))), ...(cause.what === 'player' && { by: cause.by!.id }) })
+    this.news.push({ t: 'hurt', id: p.id, ...at, damage: Math.ceil(Math.max(1, Math.min(damage, p.health))), ...(cause.what === 'player' && { by: cause.by!.id }), ...(is && { is }) })
     p.health -= damage
     if (cause.what !== 'effect' && cause.what !== 'fall') p.foughtAt = this.time
     // (Bleeding, one can still put on a bandage.)

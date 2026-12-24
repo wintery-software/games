@@ -63,9 +63,9 @@ type Host = {
   lying: () => { x: number; z: number }[]
   /** The places far off that players look at along a gun, and how long each has lived. */
   eyes: () => { x: number; z: number; livedS: number }[]
-  /** The other players someone's weapon may strike; and one of them struck by it, and thrown so far (m). */
+  /** The other players someone's weapon may strike; and one of them struck by it, and thrown so far (m); `is`: with a critical blow. */
   foes: (by: string) => (Point & { id: string })[]
-  strike: (id: string, by: string, damage: number, push: { x: number; z: number }) => void
+  strike: (id: string, by: string, damage: number, push: { x: number; z: number }, is?: 'critical') => void
   /** The first car a shot from there comes to, going (x, z) and up by `rise` for each metre: how far, and what it does to it. */
   car: (from: Point, x: number, z: number, rise: number, range: number) => { far: number; hit: (damage: number, by: string) => void } | null
   /** Struck from there; whether it got to them (the windows of a car keep it off). */
@@ -287,7 +287,7 @@ export class Horde {
       const harm = w.damage * hard * (0.85 + this.host.rnd() * 0.3)
       const isCritical = this.happens(w.critical)
       if (!body.zombie) {
-        this.host.strike(body.id, p.id, isCritical ? harm * CRITICAL_TIMES : harm, { x: ux * w.push * hard, z: uz * w.push * hard })
+        this.host.strike(body.id, p.id, isCritical ? harm * CRITICAL_TIMES : harm, { x: ux * w.push * hard, z: uz * w.push * hard }, isCritical ? 'critical' : undefined)
         continue
       }
       const z = body.zombie
@@ -334,7 +334,7 @@ export class Horde {
       const isCritical = this.happens(g.critical)
       const harm = isCritical ? damage * CRITICAL_TIMES : damage
       if (!body.zombie) {
-        this.host.strike(body.id, p.id, harm, { x: fx * thrown, z: fz * thrown })
+        this.host.strike(body.id, p.id, harm, { x: fx * thrown, z: fz * thrown }, isCritical ? 'critical' : undefined)
         continue
       }
       const z = body.zombie
