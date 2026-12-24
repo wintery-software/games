@@ -145,6 +145,9 @@ const LAMP_COLOR = '#ffab4f'
 /** A fire's light for a lamp's, by night and by day; and how often the nearest are chosen (s). */
 const FIRE_NIGHT = 1.5
 const FIRE_DAY = 0.5
+const FIRE_COLOR = '#ff8a3c'
+/** How much nearer than it is a fire is taken to be, among the lamps that are lit. */
+const FIRE_BEFORE = 0.45
 const CHOOSE_EVERY_S = 0.4
 const ROOM_LAMP_REACH = 7
 /** A thing's picture is so large (px); so many are taken side by side. */
@@ -954,7 +957,8 @@ export class Stage {
     if (flame === null) return void this.alight.delete(g)
     const { x, y, z } = g.position
     const [sin, cos] = [Math.sin(g.rotation.y), Math.cos(g.rotation.y)]
-    this.alight.set(g, { x: x + sin * 1.4, y: y + 0.7, z: z + cos * 1.4, size: 0.9, isColumn: false, flame })
+    // (The same one all along: it goes with the car.)
+    this.alight.set(g, Object.assign(this.alight.get(g) ?? { size: 0.9, isColumn: false, isInCar: true }, { x: x + sin * 1.4, y: y + 0.7, z: z + cos * 1.4, flame }))
   }
   sheep() {
     const m = this.mesh(this.sheepGeometry)
@@ -1177,8 +1181,9 @@ export class Stage {
     // The nearest lamps give their light; the rest only glow. (Not those under a roof, but for one who is under it too: they would light the top of it.)
     const lamps = [...this.chunks.values()].flatMap((c) => c.lamps).filter((l) => !l.isIndoors || isUnder).map(({ at: p, isIndoors }) => ({ p, far: p.distanceToSquared(this.look), k: 1 - day, color: isIndoors ? ROOM_LAMP_COLOR : LAMP_COLOR }))
     // (Fires too: theirs is seen by day as well, a little.)
-    const fires = [...this.fires.lights()].map(({ at, k }) => ({ p: at, far: at.distanceToSquared(this.look), k: k * (FIRE_NIGHT + (FIRE_DAY - FIRE_NIGHT) * day), color: LAMP_COLOR }))
-    const near = [...lamps, ...fires].sort((a, b) => a.far - b.far)
+    const fires = [...this.fires.lights()].map(({ at, k }) => ({ p: at, far: at.distanceToSquared(this.look), k: k * (FIRE_NIGHT + (FIRE_DAY - FIRE_NIGHT) * day), color: FIRE_COLOR }))
+    // (A fire before a lamp a little nearer: one sees that it lights what is about it.)
+    const near = [...lamps, ...fires.map((f) => ({ ...f, far: f.far * FIRE_BEFORE }))].sort((a, b) => a.far - b.far)
     this.lamps.forEach((l, i) => {
       l.intensity = near[i] && near[i].far < 700 ? TUNED.lamp * near[i].k : 0
       l.distance = TUNED.lampReach
@@ -1246,7 +1251,7 @@ export class Stage {
         this.fires.choose([...[...this.burning.values()].flat(), ...this.alight.values()], this.land?.columns ?? [], this.look)
         this.sky.ash = this.land?.columns ? struckAt(this.look.x, this.look.z) : 0
       }
-      this.fires.move(slow, this.sky.now.wind, day, (x, y, z) => this.veil.leftAt(x, y, z))
+      this.fires.move(slow, this.sky.now.wind, day, { right: this.right, up: this.up, toCamera: this.toCamera, look: this.look, unit: this.unit }, (x, y, z) => this.veil.leftAt(x, y, z))
     }
     this.sky.move(slow, this.look, half, this.unit, day)
     this.shake = Math.max(0, this.shake - dt * 1.6)
@@ -1354,6 +1359,8 @@ export class Stage {
 
   /** Has every shader the world is drawn with made, many at once, while the page goes on. Of each there is something in the scene, till `rehearse`. */
   async compile() {
+    // (The fires' films, on the graphics card before the first fire is seen.)
+    const films = this.fires.ready.then(() => this.gl.initTexture(this.fires.film))
     const land = new T.BufferGeometry()
     for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]] as const) land.setAttribute(name, new T.Float32BufferAttribute(size * 3, size))
     const tree = new Builder(1)
@@ -1385,7 +1392,7 @@ export class Stage {
     this.gl.setRenderTarget(this.liftTarget)
     all.push(this.compileLift())
     this.gl.setRenderTarget(null)
-    await Promise.all(all)
+    await Promise.all([...all, films])
     target.dispose()
   }
   /** (With someone in it.) */
