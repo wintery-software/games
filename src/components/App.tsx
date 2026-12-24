@@ -76,6 +76,7 @@ const VIEWS: Record<string, ComponentType> = {
   '/cards/gandengyan/manager/': lazy(() => import('@/components/CardManager')),
   '/weat/': lazy(GAMES['/weat/']),
   '/admin/': lazy(() => import('@/components/Admin')),
+  '/weat/admin/': lazy(() => import('@/components/WeatAdmin')),
   '/puzzles/anycube/workshop/': lazy(GAMES['/puzzles/anycube/workshop/']),
   '/puzzles/anycube/workshop/edit/': lazy(GAMES['/puzzles/anycube/workshop/edit/']),
   '/puzzles/anycube/workshop/play/': lazy(GAMES['/puzzles/anycube/workshop/play/']),
@@ -105,7 +106,7 @@ function dress(path: string) {
 }
 
 /** The screens for tools, not players: they are not told of a new version. */
-const TOOLS = ['/admin/', '/cards/gandengyan/manager/']
+const TOOLS = ['/admin/', '/weat/admin/', '/cards/gandengyan/manager/']
 
 let keys = 0
 
