@@ -250,6 +250,7 @@ export default {
     patrol: 'Patrol Unit',
     riot: 'Riot Unit',
     demolisher: 'Demolisher',
+    sentry: 'Sentry Gun',
   },
   taxi: { driverless: 'Driverless Taxi', twoSeater: 'Two-Seat Driverless Taxi' },
   /** What they see with (taxiEyes.ts). */

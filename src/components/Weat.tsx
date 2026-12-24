@@ -33,6 +33,7 @@ import { notify, useReconnecting } from '@/components/status'
 import { useCoarse } from '@/components/useCoarse'
 import { useIsAdmin } from '@/components/useIsAdmin'
 import { changeSettings, settingsNow, useSettings } from '@/components/useSettings'
+import { useWeatPointers } from '@/components/useWeatPointers'
 import { Chat, ChatButton, useChat } from '@/components/WeatChat'
 import { Kills, useKills } from '@/components/WeatKills'
 import { LessonsDialog } from '@/components/WeatLessons'
@@ -89,7 +90,6 @@ import { FIRST_AREA } from '@/weat/grid'
 import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@/weat/hotbar'
 import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
 import type { Own, PutOut } from '@/weat/net'
-import { holdPointer, layPointers, watchDisabled } from '@/weat/pointers'
 import { nextZoom } from '@/weat/mapZoom'
 import { type Fallen, isPlayed, NOTHING, type Opened, PAPER_PIN, Play, type Shown, type TimedThing, type Trouble } from '@/weat/play'
 import { OPENING_KEY } from '@/weat/opening'
@@ -206,17 +206,14 @@ const WINDOW_PLACES = {
 function Game() {
   // Never glass: the picture under the controls moves with every step. In squares, as the world is.
   useForcedLook('pixel')
+  useWeatPointers()
   useLayoutEffect(() => {
     const root = document.documentElement
     root.classList.add('weat')
-    layPointers(root)
-    const unwatch = watchDisabled()
     const undoText = writeInPixels()
     return () => {
       undoText()
       root.classList.remove('weat')
-      unwatch()
-      holdPointer(null)
     }
   }, [])
   const sideways = useLandscapePhone()

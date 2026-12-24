@@ -10,23 +10,23 @@ import { doorsOf } from '@/weat/doors'
 import { World } from '@/weat/game'
 import { chunkOf, cornerOf, Grid, HEIGHT } from '@/weat/grid'
 import { GROWTHS, lookOf } from '@/weat/kinds'
-import LANES from '@/weat/lanes.json'
+import { OPEN_LANES } from '@/weat/openLanes'
 import { PLACES } from '@/weat/rooms/all'
 import { struckAt } from '@/weat/ruin'
 import { isSpill } from '@/weat/ruinModel'
 import { LEFT_ALONE, LINES, PUT, SHELLS, WALLS_ALONE, WALLS_TOLD } from '@/weat/ruinPlaces'
 import { Sandbox } from '@/weat/sandbox'
 import { withPits } from '@/weat/scar'
+import { isByCordon } from '@/weat/cordon'
 import { shutLand, survivorsLand } from '@/weat/shut'
 import { solidsOf } from '@/weat/solids'
-import type { Lane } from '@/weat/traffic'
 import { isBlockedAt } from '@/weat/walk'
 import { isLaneHere, SQUARES_HERE, wholeLand } from './weatWholeLand'
 
 const made = await wholeLand()
 const land = survivorsLand(made)
 /** Those that lie on the parts kept with the code, by their numbers. */
-const lanes = (LANES as readonly Lane[]).flatMap((lane, n) => (isLaneHere(lane) ? [{ ...lane, n }] : []))
+const lanes = OPEN_LANES.flatMap((lane, n) => (isLaneHere(lane) ? [{ ...lane, n }] : []))
 const squares = SQUARES_HERE
 const doors = doorsOf(made, PLACES)
 const standsOf = land.standsOf!
@@ -70,7 +70,8 @@ test('few cars are whole, and most are wrecks', () => {
 test('it is thick where the war went and thin in the lanes behind', () => {
   const many = (is: (k: number) => boolean) => {
     const of = squares.filter((c) => { const [x, z] = cornerOf(c); return is(struckAt(x + 8, z + 8)) })
-    return of.reduce((n, c) => n + standsOf(c).length, 0) / of.length
+    // (But for the wall round the land.)
+    return of.reduce((n, c) => n + standsOf(c).filter((s) => !isByCordon(s.x, s.z, 4)).length, 0) / of.length
   }
   expect(many((k) => k > 0.6)).toBeGreaterThan(5 * many((k) => k < 0.15))
 }, 120_000)
@@ -80,7 +81,7 @@ test('what is told to be left alone is, and what stands is on the ground', () =>
     for (const s of standsOf(c)) {
       expect(chunkOf(s.x, s.z)).toBe(c)
       // (Fences are where they are mapped: weatFences.test.ts.)
-      if (s.stretch) continue
+      if (s.stretch || isByCordon(s.x, s.z, 4)) continue
       // (What is put there by hand is meant to be.)
       if (!built(c).some((b) => b.x === s.x && b.z === s.z) && !PUT.some((p) => p.x === s.x && p.z === s.z)) expect(isIn(LEFT_ALONE, s.x, s.z), `${s.kind} ${s.x} ${s.z}`).toBe(false)
       if (!isSpill(s.kind)) expect(Math.abs(new Grid(made.chunk).floorUnder(s.x, s.z, HEIGHT) - s.y), `${s.kind} ${s.x} ${s.z}`).toBeLessThan(1.6)

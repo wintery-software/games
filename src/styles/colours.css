@@ -97,6 +97,9 @@
   /* The map: the player, the way they are led, a room's plan, the dev panel's dots, and each trade's icon. */
   --map-player: #0284c7;
   --map-route-edge: #075985;
+  /* The wall round the land, and what lies beyond it. */
+  --map-cordon: #ef4444;
+  --map-beyond: #0b0f14;
   --map-wall: #f6efe0;
   --map-floor: #3a3342;
   --map-thing: #5d5468;

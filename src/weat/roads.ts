@@ -8,7 +8,7 @@
 // where what lies on it leaves no room for a car. What lies there is looked at only as a stretch comes up.
 
 import { outOfCar, type CarInfo } from './cars'
-import { HEIGHT, isInside, isJoined, type Grid } from './grid'
+import { HEIGHT, isJoined, type Grid } from './grid'
 import { LANDMARKS } from './landmarks'
 import { linesOf, type Lines } from './lines'
 import ROADS from './roads.json'
@@ -292,7 +292,7 @@ export class Roads {
 
   /** Whether a car going that way has room at (x, z), the ground there being no higher than it climbs from `y`: how high that is; null: it has not. (Where nothing is known yet, it has.) */
   private roomAt(grid: Grid, x: number, z: number, ux: number, uz: number, y: number, wrecks: readonly CarInfo[]) {
-    if (!isInside(Math.floor(x), 0, Math.floor(z))) return null
+    if (!grid.isOpen(x, z)) return null
     if (!grid.isKnown(x, z)) return y
     const floor = grid.floorUnder(x, z, Math.min(HEIGHT, y + KERB))
     if (floor < y - DROP || floor < grid.waterY - 0.6) return null
@@ -320,6 +320,13 @@ export class Roads {
       let wasShut = false
       for (let i = 1; i < dots.length; i++) {
         const { x, z, ux, uz } = dots[i]
+        // (No car gets past the wall round the land, whatever is known of the ground there.)
+        if (!grid.isOpen(x, z)) {
+          times.push(times[i - 1] + each + (wasShut ? 0 : SHUT_S))
+          y = null
+          wasShut = true
+          continue
+        }
         if (isAsMade(x, z)) {
           times.push(times[i - 1] + each)
           y = null
@@ -446,7 +453,7 @@ export class Roads {
   }
   private *waysInFrom(grid: Grid, to: Point, wrecks: readonly CarInfo[], r: number) {
     const all: Point[] = []
-    for (let dx = -r; dx <= r; dx += STEP) for (let dz = -r; dz <= r; dz += STEP) if (Math.hypot(dx, dz) <= r && isInside(Math.floor(to.x + dx), 0, Math.floor(to.z + dz))) all.push({ x: to.x + dx, z: to.z + dz })
+    for (let dx = -r; dx <= r; dx += STEP) for (let dz = -r; dz <= r; dz += STEP) if (Math.hypot(dx, dz) <= r && grid.isOpen(to.x + dx, to.z + dz)) all.push({ x: to.x + dx, z: to.z + dz })
     // (The ground is the lowest there is about it: a roof is over it.)
     const ground = Math.min(HEIGHT, ...all.filter((p) => grid.isKnown(p.x, p.z)).map((p) => grid.floorUnder(p.x, p.z, HEIGHT)))
     const seeds: (Point & { y: number; s: number })[] = []
