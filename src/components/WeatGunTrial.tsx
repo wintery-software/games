@@ -35,6 +35,8 @@ const ROOM = 3
 const FAR_LEAST = 2
 const MANY = [1, 3, 5] as const
 const TARGETS = [{ value: 'board', label: '靶板' }, ...ZOMBIE_KINDS.map((k) => ({ value: k, label: zombieName(k) }))] as const
+/** A list as wide as what is in it, and no narrower than its button. */
+const LIST = 'shadcn w-auto min-w-(--anchor-width)'
 /** What a gun is aimed with: its own sights, or a scope of each quality. */
 const SCOPES: readonly { value: Scope; label: string }[] = [{ value: null, label: '机械瞄具' }, ...QUALITIES.map((q) => ({ value: q, label: `${affixName('scope')}（${t(`weat.quality.${q}`)}）` }))]
 /** Held on, it is begun again so often: the page may have been left, or the gun changed (ms). */
@@ -109,7 +111,7 @@ export default function WeatGunTrial({ kind, edits, kept, className }: { kind: G
     return { wide, turn: TURN, look: { x: LANE.x + middle, z: LANE.z } }
   }, [w, isWhole, isAtTarget, far, last])
 
-  const againsts = [{ value: 'default', label: '默认数值' }, { value: 'kept', label: '已保存的数值' }, ...(own.scope === null ? [] : [{ value: 'bare', label: '当前数值（机械瞄具）' }]), ...GUN_KINDS.filter((k) => k !== kind).map((k) => ({ value: k, label: gearName(k) }))]
+  const againsts = [{ value: 'default', label: '默认数值' }, { value: 'kept', label: '已保存的数值' }, ...(own.scope === null ? [] : [{ value: 'bare', label: '机械瞄具' }]), ...GUN_KINDS.filter((k) => k !== kind).map((k) => ({ value: k, label: gearName(k) }))]
   return (
     <>
       <div ref={box} className={className}>
@@ -187,7 +189,7 @@ export default function WeatGunTrial({ kind, edits, kept, className }: { kind: G
               <SelectTrigger aria-label="目标" className="min-w-28">
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className={LIST}>
                 {TARGETS.map(({ value, label }) => (
                   <SelectItem key={value} value={value}>
                     {label}
@@ -212,7 +214,7 @@ export default function WeatGunTrial({ kind, edits, kept, className }: { kind: G
               <SelectTrigger aria-label="瞄具" className="min-w-44">
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className={LIST}>
                 {SCOPES.map(({ value, label }) => (
                   <SelectItem key={label} value={value}>
                     {label}
@@ -244,7 +246,7 @@ export default function WeatGunTrial({ kind, edits, kept, className }: { kind: G
             <SelectTrigger aria-label="对比对象" className="min-w-32">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent className={LIST}>
               {againsts.map(({ value, label }) => (
                 <SelectItem key={value} value={value}>
                   {label}

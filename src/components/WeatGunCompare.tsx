@@ -14,6 +14,7 @@ import type { ZombieKind } from '@/weat/zombies'
 const REST_MS = 200
 /** At so many distances is it told what a shot does. */
 const POINTS = 13
+const END_M = 0.5
 
 const told = (v: number | null, n = 1) => (v === null ? '无法击杀' : v.toLocaleString('zh-CN', { maximumFractionDigits: n }))
 /** What is compared: how it is told, and whether more of it is better. */
@@ -42,8 +43,11 @@ export function WeatGunCompare({ these, those, name, target, far }: { these: Of;
     setIsBusy(true)
     const timer = setTimeout(() => {
       const w = (worker.current ??= new Worker(new URL('../weat/preview/measureWorker.ts', import.meta.url), { type: 'module' }))
-      const most = Math.max(numbersOf(these).range, numbersOf(those).range) * 1.05
-      const fars = Array.from({ length: POINTS }, (_, i) => 1 + ((most - 1) * i) / (POINTS - 1))
+      const ranges = [these, those].map((of) => numbersOf(of).range)
+      const most = Math.max(...ranges) * 1.05
+      // (And right before and behind where each ends, for there it falls at once.)
+      const ends = ranges.flatMap((r) => [r - END_M, r + END_M])
+      const fars = [...new Set([...Array.from({ length: POINTS }, (_, i) => 1 + ((most - 1) * i) / (POINTS - 1)), ...ends])].filter((m) => m >= 1 && m <= most).sort((a, b) => a - b)
       w.onmessage = ({ data }: MessageEvent<Answer>) => {
         const isWhole = data.curves[0].length === fars.length
         // (The lines stay as they were until the new ones are whole.)
