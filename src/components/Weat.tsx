@@ -21,7 +21,6 @@ import {
   GlassTextarea,
   Tip,
   TipGroup,
-  toast,
 } from '@/components/kit'
 import { useLandscapePhone, useMedia, useNarrow } from '@/components/layout'
 import { useForcedLook } from '@/components/look'
@@ -357,6 +356,7 @@ function Game() {
           slowSounds(is)
           if (is) closeAll()
         },
+        camera: (mode, camera) => changeSettings({ [`${mode}Camera`]: camera }),
       },
       areaOf(),
     )
@@ -415,7 +415,7 @@ function Game() {
     if (play) Object.assign(play, { isAutoJump: settings.autoJump, isHeldToUse: settings.useBy === 'hold' }, RULES.isBuildable && { hand })
   }, [play, hand, settings.autoJump, settings.useBy])
   useStopByMouse(play, !!shown.using)
-  useEffect(() => play?.setForward({ walking: settings.walkingCamera === 'forward', driving: settings.drivingCamera === 'forward' }), [play, settings.walkingCamera, settings.drivingCamera])
+  useEffect(() => play?.setCameras({ walking: settings.walkingCamera, driving: settings.drivingCamera }), [play, settings.walkingCamera, settings.drivingCamera])
   useEffect(() => play?.setPicture(settings.isPictureAuto ? null : { sharpness: settings.sharpness, shadows: shadowsOf(settings.shadows) }), [play, settings.isPictureAuto, settings.sharpness, settings.shadows])
   useEffect(() => localStorage.setItem(HOTBAR_KEY, JSON.stringify(slots)), [slots])
   useEffect(() => {
@@ -483,7 +483,6 @@ function Game() {
   // (Refreshed by itself, it would take them from where they play now.)
   useEffect(() => (isReplaced ? keepPageWhile(() => true) : undefined), [isReplaced])
 
-  const toldCamera = useRef<ReturnType<typeof notify> | null>(null)
   // The keyboard's own: what is in hand, and the bag, the map and the codex, open or not. (Walking and jumping are the game's: play.ts.)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -507,12 +506,9 @@ function Game() {
       else if (e.code === 'Escape') play?.closeMenu()
       else if (e.code === 'KeyR') play?.reload()
       else if (e.code === 'KeyV' && play) {
-        const key = play.isDriving ? 'drivingCamera' : 'walkingCamera'
-        const camera = settingsNow()[key] === 'free' ? 'forward' : 'free'
-        changeSettings({ [key]: camera })
+        const camera = play.turnCompass()
         // (Pressed again, only the last is told.)
-        if (toldCamera.current !== null) toast.dismiss(toldCamera.current)
-        toldCamera.current = notify(t(`weat.settings.${camera}`), 1500)
+        notify(t(`weat.camera.${camera}`), 1500, 'camera')
       }
     }
     addEventListener('keydown', onKey)
@@ -929,7 +925,8 @@ function Game() {
           isHidden={isAway}
           className="fixed top-[calc(var(--bar)-48px)] right-[max(4vw,20px,env(safe-area-inset-right))] z-10 w-40 max-sm:w-31 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[max(12px,env(safe-area-inset-right))] landscape-phone:w-28"
           onOpen={() => setIsMapOpen(!isMapOpen)}
-          onNorth={() => play.faceNorth()}
+          isKeyed={!isTouched}
+          onCompass={() => play.turnCompass()}
         >
           {shown.weather && <WeatherNow weather={shown.weather} />}
         </Minimap>

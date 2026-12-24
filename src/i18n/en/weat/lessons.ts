@@ -50,13 +50,13 @@ export default {
     },
     camera: {
       title: 'Camera',
-      keys: '[Scroll] to zoom\nHold [Q] or [E] to turn the camera\nHold [Right Click] and drag to turn the camera\nHold [Middle Click] and drag to move the camera\nPress [V] to switch between free and face forward, kept apart for walking and driving',
+      keys: '[Scroll] to zoom\nHold [Q] or [E] to turn the camera\nHold [Right Click] and drag to turn the camera\nHold [Middle Click] and drag to move the camera\nPress [V] to face north or face forward, kept apart for walking and driving',
       touch: 'Pinch or spread two fingers to zoom\nTwist two fingers to turn the camera\nDrag two fingers to move the camera',
     },
     map: {
       title: 'Map',
-      keys: 'Press [M] to open the map\nClick a place or [Right Click] anywhere to set a marker\nClick the marker to remove it\nClick the compass to face north',
-      touch: 'Tap the minimap to open the map\nTap a place or hold a finger on the map to set a marker\nTap the marker to remove it\nTap the compass to face north',
+      keys: 'Press [M] to open the map\nClick a place or [Right Click] anywhere to set a marker\nClick the marker to remove it\nClick the compass to face north or face forward',
+      touch: 'Tap the minimap to open the map\nTap a place or hold a finger on the map to set a marker\nTap the marker to remove it\nTap the compass to face north or face forward',
     },
     chat: {
       title: 'Chat',

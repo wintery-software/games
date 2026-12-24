@@ -3,6 +3,7 @@
 // the game. What is pressed for it is shown over the picture by the page (components/WeatLessons.tsx).
 
 import { t } from '@/i18n'
+import type { Camera } from '@/shared/settings'
 import { unharmed, SEAT } from './carHarm'
 import { inCar, partPlace, sizeOf, type CarInfo } from './cars'
 import type { Channel } from './chat'
@@ -422,12 +423,24 @@ export class LessonPlay {
     each(1)
   }
   private turn = NORTH_TURN
+  /** What the camera has straight up, as the compass shows it. */
+  camera: Camera = 'north'
   faceNorth() {
-    this.turn = NORTH_TURN
-    this.stage.turning.face(NORTH_TURN)
+    this.face(NORTH_TURN)
+    this.camera = 'north'
+  }
+  /** The way they face straight up. */
+  faceForward() {
+    this.face(this.me.facing - Math.PI - FIRST_WAY)
+    this.camera = 'forward'
+  }
+  private face(rad: number) {
+    this.turn = rad
+    this.stage.turning.face(rad)
   }
   /** The camera turned by hand to an angle (turning.ts). */
   turnTo(rad: number) {
+    this.camera = 'free'
     this.stage.turning.by(rad - this.turn)
     this.turn = rad
   }
