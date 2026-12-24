@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useId, useMemo, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { cn } from 'cn'
-import { RotateCcw, TriangleAlert } from 'lucide-react'
+import { RotateCcw, TriangleAlert, Undo2 } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import * as z from 'zod'
 
@@ -16,10 +16,10 @@ import { Item, ItemActions, ItemContent, ItemTitle } from '@/components/ui/item'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Slider } from '@/components/ui/slider'
 import { type TimeOffer, useTimeRange } from '@/components/TimeRangePicker'
-import { type AdminShop, useDraft } from '@/components/WeatAdminDraft'
+import { type AdminShop, type Edit, useDraft } from '@/components/WeatAdminDraft'
 import { datesIn } from '@/shared/timeRange'
 import { COIN_ICON } from '@/weat/coinIcon'
-import { type EconomyItem, hourOf } from '@/weat/economy'
+import { economyDefault, type EconomyItem, hourOf } from '@/weat/economy'
 import { economyTextOf, economyValueFrom, fieldOf } from '@/weat/economyFields'
 import { hoursFrom, isOpenAt, isSuspended, piecesOf } from '@/weat/hours'
 import type { Level } from '@/weat/performance'
@@ -217,32 +217,51 @@ export function NumberEntry({ place, item, name }: { place: string; item: Econom
 
 /** What a slider goes over: the numbers that make sense, not all that may be. (As they are kept.) */
 export type Range = { from: number; to: number; step: number }
-export const Changed = () => <span className="size-1.5 shrink-0 rounded-full bg-chosen" role="img" aria-label="已修改" />
+export const Changed = ({ edit }: { edit: Edit }) => edit && <span className={cn('size-1.5 shrink-0 rounded-full', edit === 'unsaved' ? 'bg-unsaved' : 'bg-edited')} role="img" aria-label={edit === 'unsaved' ? '未保存' : '已修改'} />
+/** Under what is being changed: back to what is kept, and to what it is by default. (`was`, `preset`: either, in words; null: it is that already.) */
+export function Backs({ was, preset, onUndo, onRestore }: { was: string | null; preset: string | null; onUndo: () => void; onRestore: () => void }) {
+  const backs = [
+    { name: '撤销', to: was, Icon: Undo2, onGo: onUndo },
+    { name: '恢复默认', to: preset, Icon: RotateCcw, onGo: onRestore },
+  ].filter(({ to }) => to !== null)
+  return (
+    backs.length > 0 && (
+      <div className="flex flex-wrap gap-2">
+        {backs.map(({ name, to, Icon, onGo }) => (
+          <Button key={name} type="button" variant="secondary" size="sm" className="min-w-0 flex-1" onClick={onGo}>
+            <Icon />
+            {name}
+            {to && <span className="min-w-0 truncate font-normal text-muted-foreground tabular-nums">{to}</span>}
+          </Button>
+        ))}
+      </div>
+    )
+  )
+}
+/** The same of a number of the economy. */
+export function DraftBacks({ place, item }: { place: string; item: EconomyItem }) {
+  const { at, was, set } = useDraft()
+  const [value, kept, preset] = [at(place, item), was(place, item), economyDefault(place, item)]
+  const told = (v: number | null) => (v === null ? '' : economyTextOf(item, v))
+  return <Backs was={value === kept || kept === preset ? null : told(kept)} preset={value === preset ? null : told(preset)} onUndo={() => set(place, item, kept)} onRestore={() => set(place, item, preset)} />
+}
 
 /**
  * A number of the economy, told as a value; pressed, it is changed beside it: with a slider over `range`, by typing it, and back to
- * what it was. `tells`: what it comes to in the game. `shown`: what is told in its place where it is not set. `steps`: other ways to change it, under it.
+ * what it was, or is by default. `tells`: what it comes to in the game. `shown`: what is told in its place where it is not set. `steps`: other ways to change it, under it.
  */
 export function ValueButton({ place, item, name, range, shown, steps, tells, children }: { place: string; item: EconomyItem; name: string; range?: Range; shown?: ReactNode; steps?: ReactNode; tells?: ReactNode; children?: ReactNode }) {
-  const { at, was, set, isChanged } = useDraft()
+  const { at, was, set, editOf } = useDraft()
   const [value, before] = [at(place, item), was(place, item)]
   const most = Math.max(range?.to ?? 0, before ?? 0)
   return (
     <Popover>
       <PopoverTrigger render={<Button variant="outline" size="sm" className="tabular-nums max-sm:px-2 sm:min-w-16" aria-label={`${name}：修改`} />}>
-        {isChanged(place, item) && <Changed />}
+        <Changed edit={editOf(place, item)} />
         {value === null ? (shown ?? '未设定') : <Value {...{ item, value }} />}
       </PopoverTrigger>
       <PopoverContent align="end" className="shadcn">
-        <div className="flex min-h-6 items-center justify-between gap-3">
-          <PopoverTitle>{name}</PopoverTitle>
-          {isChanged(place, item) && (
-            <Button variant="ghost" size="sm" className="-my-1 -mr-2 text-muted-foreground" onClick={() => set(place, item, before)}>
-              <RotateCcw />
-              {before === null ? '还原' : economyTextOf(item, before)}
-            </Button>
-          )}
-        </div>
+        <PopoverTitle>{name}</PopoverTitle>
         {children}
         {value !== null && (
           <>
@@ -252,6 +271,7 @@ export function ValueButton({ place, item, name, range, shown, steps, tells, chi
           </>
         )}
         {tells}
+        <DraftBacks {...{ place, item }} />
       </PopoverContent>
     </Popover>
   )

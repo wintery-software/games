@@ -6,7 +6,7 @@
 
 import * as T from 'three'
 
-import { CHUNK, cornerOf, HEIGHT, LAND_PARTS, PART_SIZE, type Grid } from './grid'
+import { CHUNK, cornerOf, HEIGHT, isLand, LAND_FROM, LAND_TO, PART_STEP, type Grid } from './grid'
 import { heightOf, isPlant, kindOf, treeOf } from './kinds'
 import { FAIR, type Weather } from './weather'
 
@@ -32,7 +32,16 @@ const BOLT_SHOWN_S = 0.24
 const BOLT_H = 24
 const FLASH_K = 6
 
+// Which pieces of PART_STEP there is land on: a row of them after another from north to south, a bit each, 31 to a number.
+const LAND_WIDE = (LAND_TO[0] - LAND_FROM[0]) / PART_STEP
+const LAND_WORDS = Math.ceil(LAND_WIDE / 31)
+const LAND_BITS = Array.from({ length: ((LAND_TO[1] - LAND_FROM[1]) / PART_STEP) * LAND_WORDS }, (_, n) => {
+  const [row, word] = [Math.floor(n / LAND_WORDS), n % LAND_WORDS]
+  return Array.from({ length: Math.min(31, LAND_WIDE - word * 31) }, (_, i) => i).reduce((bits, i) => (isLand(LAND_FROM[0] + (word * 31 + i) * PART_STEP, LAND_FROM[1] + row * PART_STEP) ? bits | (1 << i) : bits), 0)
+})
+
 const SEEDS = /* glsl */ `
+const int LAND[${LAND_BITS.length}] = int[${LAND_BITS.length}](${LAND_BITS.join()});
 attribute vec4 seed; attribute float part;
 uniform float time, unit; uniform vec2 at, size, wind, origin, across, away; uniform sampler2D cover;
 varying float seen;
@@ -43,8 +52,9 @@ vec3 landing(float n){
   vec2 p = mod(s - at, size) - size * .5 + at;
   vec2 q = origin + across * p.x + away * p.y;
   // (Over the land alone.)
-  seen = ${LAND_PARTS.map(([x, z]) => `step(${x.toFixed(1)}, q.x) * step(${z.toFixed(1)}, q.y) * step(q.x, ${(x + PART_SIZE).toFixed(1)}) * step(q.y, ${(z + PART_SIZE).toFixed(1)})`).join(' + ')};
-  seen = min(seen, 1.);
+  ivec2 on = ivec2(floor((q - vec2(${LAND_FROM.map((v) => v.toFixed(1)).join()})) / ${PART_STEP.toFixed(1)}));
+  bool isOn = on.x >= 0 && on.y >= 0 && on.x < ${LAND_WIDE} && on.y < ${LAND_BITS.length / LAND_WORDS};
+  seen = isOn && (LAND[on.y * ${LAND_WORDS} + on.x / 31] >> (on.x % 31) & 1) == 1 ? 1. : 0.;
   return vec3(q.x, texture2D(cover, q / ${COVER.toFixed(1)}).r * ${COVER_H}, q.y);
 }
 `

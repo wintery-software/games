@@ -1,10 +1,10 @@
 // The guns' numbers, as edited on Weat's own admin page (components/WeatAdmin.tsx): what may be set of each, and what is
-// put in place of the numbers there are (guns.ts, shops.ts, loot.ts), on the server and on every page alike. (What it costs
+// put in place of the numbers there are (guns.json, as guns.ts, shops.ts and loot.ts have them), on the server and on every page alike. (What it costs
 // is with all other prices: economy.ts.) Only what is
 // not as it was is kept (worker/weatGuns.ts): a gun, or a number, new in the code is there to edit by itself.
 
 import { forgetGear, type GearKind } from './gear'
-import { GUNS, type Gun, type GunKind } from './guns'
+import { GUNS, type Gun, type GunBox, type GunKind } from './guns'
 import { BOXES } from './loot'
 import { LACKS, lackOf } from './shops'
 
@@ -16,7 +16,7 @@ type GunField = Of & { read: (k: GunKind) => number; write: (k: GunKind, v: numb
 type Numbers = { [K in keyof Gun]-?: NonNullable<Gun[K]> extends number ? K : never }[keyof Gun]
 const own = (key: Numbers, of: Of): GunField => ({ ...of, read: (k) => (GUNS[k] as Gun)[key] ?? 0, write: (k, v) => void ((GUNS[k] as Gun)[key] = v) })
 /** How often it is among what a kind of box holds, against all else in it. */
-const inBox = (box: 'locker' | 'evidence' | 'equipment' | 'trunk' | 'carTrunk', name: string): GunField => {
+const inBox = (box: GunBox, name: string): GunField => {
   const shares: Partial<Record<GunKind, number>> = BOXES[box].shares as Partial<Record<GearKind, number>>
   return { name: `${name}权重`, min: 0, max: 100, read: (k) => shares[k] ?? 0, write: (k, v) => void (shares[k] = v) }
 }

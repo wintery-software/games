@@ -1,10 +1,10 @@
 // The numbers of Weat's economy: what things cost, what its shops sell and on what terms they trade, what errands and work pay, and what is
-// charged for what is done for one. They are of its world and not of its
-// code: kept in the database, one row each (migrations/0013), and changed there alone, by one act for everyone who may
-// (worker/weatEconomy.ts), while the game goes on. The server and every page are told of each change, and go by the same.
-//
-// (It reads nothing else of the game: the tests set it before any of that is there.)
+// charged for what is done for one. What each is by default is in economy.json; whatever is changed is kept in the
+// database, one row each (migrations/0013), by one act for everyone who may (worker/weatEconomy.ts), while the game goes
+// on, and taken away there once it is as by default again. The server and every page are told of each change, and go by
+// the same.
 
+import DEFAULTS from './economy.json'
 import type { GearKind } from './gear'
 
 /** Of one shop: how many times the price it asks (of all but guns), how many times as much of each thing a truck brings it, so many coins it has from one truck to the next for what it takes, what share it gives of what a thing is worth, whether (1) it takes whatever there is, or only what it sells, and whether (1) it trades at all for now. */
@@ -34,6 +34,9 @@ export const RATES = [
   'rate/electronics', 'rate/drugs', 'rate/cold', 'rate/armor', 'rate/processed', 'rate/ammo', 'rate/travel', 'rate/guns', 'rate/produce', 'rate/firstAid', 'rate/staples', 'rate/water', 'rate/tools', 'rate/clothes', 'rate/sports',
 ] as const
 export type Rate = (typeof RATES)[number]
+/** So much of the world is seen from the picture's foot to its head (m), from the nearest and from the farthest (zoom.ts). */
+export const VIEW_ENDS = ['view/nearest', 'view/farthest'] as const
+export type ViewEnd = (typeof VIEW_ENDS)[number]
 /** Of one shop: when it is open, each day of the week, Sunday the first (hours.ts). */
 export const HOURS = ['hours/0', 'hours/1', 'hours/2', 'hours/3', 'hours/4', 'hours/5', 'hours/6'] as const
 export type Hour = (typeof HOURS)[number]
@@ -42,7 +45,7 @@ export const hourOf = (day: number): Hour => HOURS[day]
 export type Sells = `sells/${GearKind}`
 export const sellsOf = (kind: GearKind): Sells => `sells/${kind}`
 /** A thing's kind: what it costs, by the box where it comes so. */
-export type EconomyItem = GearKind | Sells | Term | Hour | Pay | Fee | Loss | Rate | AllianceItem
+export type EconomyItem = GearKind | Sells | Term | Hour | Pay | Fee | Loss | Rate | AllianceItem | ViewEnd
 
 /** What holds everywhere is of no place; of a shop, by its id (shops.ts), its terms, its hours, and the prices that are its own. */
 export const EVERYWHERE = ''
@@ -53,14 +56,20 @@ export type EconomyKept = EconomyRow & { isHeld: boolean }
 export type EconomyChange = EconomyRow & { was: number | null }
 export type Economy = Record<string, Record<string, number>>
 
-/** (Null: no longer set.) */
+export const ECONOMY_DEFAULTS: Economy = DEFAULTS
+/** (Null: not set. A thing a shop is not said to sell, it does not.) */
+export const economyDefault = (place: string, item: EconomyItem): number | null => ECONOMY_DEFAULTS[place]?.[item] ?? (item.startsWith('sells/') ? 0 : null)
+/** What was changed, and all else by default. (Null: no longer set.) */
 export function economyFrom(rows: readonly EconomyRow[]): Economy {
-  const economy: Economy = {}
-  for (const { place, item, value } of rows) if (value !== null) (economy[place] ??= {})[item] = value
+  const economy = structuredClone(ECONOMY_DEFAULTS)
+  for (const { place, item, value } of rows) {
+    if (value === null) delete economy[place]?.[item]
+    else (economy[place] ??= {})[item] = value
+  }
   return economy
 }
 
-let now: Economy = {}
+let now = ECONOMY_DEFAULTS
 export const setEconomy = (economy: Economy) => void (now = economy)
 /** What comes of `fn` were these numbers otherwise; after it they are as they were. (It may wait for nothing.) */
 export function withEconomy<T>(others: Record<string, Partial<Record<EconomyItem, number>>>, fn: () => T): T {
@@ -77,7 +86,6 @@ export const valueOf = (item: EconomyItem, place = EVERYWHERE): number | undefin
 export const rateOf = (rate: Rate) => valueOf(rate) ?? 1
 /** Those that are a share of something else, which has its own rate. */
 const SHARES: readonly Pay[] = ['pay/gather', 'pay/level']
-/** (Not told of yet, nothing is paid, and nothing can be paid for.) */
 export const payOf = (pay: Pay) => (valueOf(pay) ?? 0) * (SHARES.includes(pay) ? 1 : rateOf('rate/income'))
 export const feeOf = (fee: Fee) => valueOf(fee) ?? Infinity
 /** (Of an effect that takes none, 0.) */

@@ -2,7 +2,8 @@
 
 It is told by weat-calibrated.json, measured by itself (weat_calibrate.py), and by weat-corrections.json, told by hand
 after looking at the lidar of 2020 (USGS) and at the aerial photographs of 2020 and 2024 (USDA NAIP), all public domain,
-and, where these were not enough, at Google's (`by`). What is told by hand goes before what is measured.
+and, where these were not enough, at Google's (`by`). What is told by hand goes before what is measured; and before both
+goes what an admin decided on Weat's admin page, looking at each (weat-verdicts.json, written by weat-verdicts.mjs).
 
 weat-corrections.json, in metres east and south of the first part's corner; a building of the map is told by its number:
   gone    those that stand no longer
@@ -26,20 +27,66 @@ from weat_part import PAD, PART, risen, SIZE
 def read(name):
     with open(os.path.join(os.path.dirname(__file__), name)) as f: return json.load(f)
 TOLD = read('weat-corrections.json')
+# What an admin decided on Weat's admin page, by the names below: true, it is so; false, it is not; a number, how high (m).
+VERDICTS = read('weat-verdicts.json')
 # The numbers of those that are not in the map: from here on.
 FIRST_NEW = 10 ** 12
 
-def with_measured():
-    """What is told by hand, and what was measured besides."""
+def named(what, of):
+    """What a thing found is called for good, whenever the map is calibrated: by the building's number, or by where the middle of its shape lies."""
+    if isinstance(of, (int, str)): return f'{what}/{of}'
+    c = Polygon(of).centroid
+    return f'{what}/{round(c.x)},{round(c.y)}'
+
+def all_found():
+    """All that is told by hand, was measured, or is only doubted: {name: what it is}. `value`: as the lists of
+    weat-corrections.json have it, under `list`; `isSure`: it is so unless someone says otherwise (weat-verdicts.json)."""
+    out = {}
+    def add(what, of, list_, value, **more): out.setdefault(named(what, of), dict(what=what, list=list_, value=value, **more))
     parts = read('weat-calibrated.json').values()
-    for k in ('moved', 'roofs'):
-        TOLD[k] = {**{i: v for p in parts for i, v in p[k].items()}, **TOLD[k]}
     by_hand = unary_union([Polygon(b['shape']) for b in TOLD['new'] + TOLD['joined']])
-    for p in parts:
-        for b in p['new']:
-            g = Polygon(b['shape'])
-            if g.intersection(by_hand).area < 0.15 * g.area and not any(g.contains(Point(q)) for q in TOLD['bare']): TOLD['new'].append(b)
-with_measured()
+    def is_told(shape):
+        g = Polygon(shape)
+        return g.intersection(by_hand).area >= 0.15 * g.area or any(g.contains(Point(q)) for q in TOLD['bare'])
+    for is_by_hand, lists in [(True, TOLD), *((False, p) for p in parts)]:
+        sure = dict(isSure=True, isByHand=is_by_hand)
+        for i in lists.get('gone', ()): add('gone', i, 'gone', i, **sure)
+        for i, v in lists['moved'].items(): add('moved', i, 'moved', v, **sure)
+        for i, v in lists['roofs'].items(): add('height', i, 'roofs', v, **sure)
+        for i, v in lists.get('told', {}).items(): add('kind', i, 'told', v, **sure)
+        for b in lists['new']:
+            if is_by_hand or not is_told(b['shape']): add('new', b['shape'], 'new', b, by=b.get('by'), **sure)
+        for b in lists.get('joined', ()): add('joined', b['shape'], 'joined', b, by=b.get('by'), **sure)
+    for d in (d for p in parts for d in p['doubts']):
+        doubt = dict(isSure=False, isByHand=False, by=d['by'] if isinstance(d.get('by'), str) else None, high=d.get('high'))
+        ids = d.get('ids', [d.get('id')])
+        if d['what'] == 'moved' and not any(named('moved', i) in out for i in ids): add('moved', d['id'], 'moved', d['by'], ids=ids, **doubt)
+        if d['what'] == 'gone': add('gone', d['id'], 'gone', d['id'], **doubt)
+        if d['what'] in ('height', 'rebuilt'): add('height', d['id'], 'roofs', None, **doubt)
+        if d['what'] == 'missing' and not is_told(d['shape']): add('new', d['shape'], 'new', dict(tags=dict(building='yes'), by=d['by'], shape=d['shape']), **doubt)
+        if d['what'] == 'joined' and not is_told(d['shape']): add('joined', d['shape'], 'joined', dict(shape=d['shape']), **doubt)
+    return out
+
+def is_wanted(name, f):
+    """Whether the land is to have it: as an admin decided on Weat's admin page (a height is told by itself), or as it is by itself."""
+    v = VERDICTS.get(name)
+    return f['isSure'] if v is None else f['value'] is not None if v is True else v is not False
+
+def with_measured():
+    """What is told by hand, what was measured besides, and what an admin decided of either."""
+    found = all_found()
+    for k in ('gone', 'new', 'joined'): TOLD[k] = []
+    for k in ('moved', 'roofs', 'told'): TOLD[k] = {}
+    for name, f in found.items():
+        is_in, v = is_wanted(name, f), VERDICTS.get(name)
+        value = [dict(high=v)] if is_in and f['what'] == 'height' and isinstance(v, (int, float)) and not isinstance(v, bool) else f['value']
+        # (Those not mapped keep their places in the list: how one looks goes by its number.)
+        if f['list'] == 'new' and f['isSure']: TOLD['new'].append(value if is_in else dict(value, isOut=True))
+        elif not is_in: continue
+        elif isinstance(TOLD[f['list']], list): TOLD[f['list']].append(value)
+        else: TOLD[f['list']].update({str(i): value for i in f.get('ids', [name.split('/')[1]])})
+    return found
+FOUND = with_measured()
 
 def here(ring): return Polygon([(x - PART[0] + PAD, z - PART[1] + PAD) for x, z in ring])
 
@@ -52,7 +99,12 @@ def corrected(areas, nodes):
     """The map's areas and places (weat-map.py, read_map) as they are."""
     is_built = lambda t: t.get('building') not in (None, 'no')
     by = {}
-    for j in TOLD['joined']: by.setdefault(j['id'], []).append(here(j['shape']))
+    built = [(g, i) for t, g, i in areas if is_built(t)]
+    for j in TOLD['joined']:
+        p = here(j['shape'])
+        # (Of one only measured it is not told whose part it is: the nearest building's, that it touches the most.)
+        whose = j.get('id') or max(built, key=lambda b: (b[0].distance(p) < 2, b[0].buffer(2).intersection(p).area))[1]
+        by.setdefault(whose, []).append(p)
     out = []
     # What lies on a building that is moved goes with it: its parts, a pool on its roof, its doors.
     moved = [(g, TOLD['moved'][str(i)]) for t, g, i in areas if is_built(t) and str(i) in TOLD['moved']]
@@ -73,7 +125,7 @@ def corrected(areas, nodes):
     built = [g for t, g, _ in out if is_built(t)]
     for k, b in enumerate(TOLD['new']):
         p = here(b['shape'])
-        if not p.intersects(Polygon([(0, 0), (SIZE, 0), (SIZE, SIZE), (0, SIZE)])): continue
+        if 'isOut' in b or not p.intersects(Polygon([(0, 0), (SIZE, 0), (SIZE, SIZE), (0, SIZE)])): continue
         near = unary_union([g for g in built if g.distance(p) < 2])
         if b['tags']['building'] == 'deck': p = beside(p, near)
         p = p.difference(near.buffer(0.02))
