@@ -38,7 +38,7 @@ const ON_CHOSEN = (inside: ReactNode) => <span className="text-chosen-foreground
 /** (Until what is there is known, no more than its name.) */
 export const isShopKnown = (shows: unknown) => !!shopOf((shows as Partial<ShopShows> | null)?.shop) && !!(shows as ShopShows).stock
 /** How large the window is. (What is in it is laid out by its width.) */
-export const SHOP_WINDOW = cn(PANEL, '@container flex h-[min(88dvh,760px)] w-[min(94vw,920px)] flex-col sm:h-[min(82dvh,620px)] landscape-phone:h-[calc(100dvh-1rem)]')
+export const SHOP_WINDOW = cn(PANEL, '@container flex h-[min(88dvh,760px)] w-[min(94vw,920px)] flex-col sm:h-[min(82dvh,620px)] landscape-phone:h-[calc(100dvh-1rem)] max-sm:gap-3 max-sm:[--window-least:min(31rem,100dvh_-_12rem)]')
 
 export const ShopPanel = (props: PanelProps) => (
   <GlassDialogContent className={isShopKnown(props.shows) ? SHOP_WINDOW : PANEL_SMALL}>

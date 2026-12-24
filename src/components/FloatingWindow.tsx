@@ -273,9 +273,9 @@ export function WindowRoot({ name, open = false, onOpenChange, children, ...rest
  */
 const LOOK =
   'group/window fixed top-0 left-0 isolate grid w-full max-w-[calc(100%-2rem)] gap-6 rounded-[min(var(--radius-4xl),24px)] bg-popover p-6 text-sm text-popover-foreground shadow-xl ring-1 ring-foreground/5 transition-none outline-none sm:max-w-md dark:ring-foreground/10'
-/** Upright, over the stick and the player, who is seen under it; sideways, at the right, beside the stick. */
+/** Upright, over the stick and the player, who is seen under it (a window that needs more of a small phone says so: `--window-least`); sideways, at the right, beside the stick. */
 const DOCKED = {
-  top: '!top-[max(8px,env(safe-area-inset-top))] !left-2 !w-[calc(100vw-1rem)] !max-w-none !max-h-[56dvh]',
+  top: '!top-[max(8px,env(safe-area-inset-top))] !left-2 !w-[calc(100vw-1rem)] !max-w-none !max-h-[max(56dvh,var(--window-least,0px))]',
   right: '!top-2 !left-auto !right-[max(8px,calc(env(safe-area-inset-right)-24px))] !max-h-[calc(100dvh-1rem)] !max-w-[calc(100vw-var(--side)-140px-max(8px,env(safe-area-inset-right)-24px))]',
 }
 
