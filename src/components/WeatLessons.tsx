@@ -187,7 +187,7 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
           <div key={i} ref={p} className="group absolute top-0 left-0 opacity-0">
             {dragged && !i && <img src={pictureOf(dragged.kind)} alt="" className="absolute size-9 max-w-none -translate-1/2 [image-rendering:pixelated]" />}
             <span className="absolute hidden size-9 -translate-1/2 opacity-70 group-data-two:block">
-              <Disc d={36} className="fill-foreground" />
+              <Disc d={36} body="fill-foreground" />
             </span>
             {!i && (
               <Icon icon={isTouch ? Touch05Icon : Cursor01Icon} className={cn(POINTER, 'absolute transition-transform duration-100 group-data-down:scale-85 group-data-two:hidden', isTouch ? '-left-2.5 origin-top' : 'origin-top-left')} />
@@ -205,9 +205,9 @@ const Panel = ({ children }: { children: ReactNode }) => <div className={'pixel-
 function Stick({ at }: { at: LessonShown['stick'] }) {
   return (
     <span className="relative size-20">
-      <Disc d={80} />
+      <Disc d={80} className="opacity-60" />
       <span className="absolute top-1/2 left-1/2 size-9 -translate-1/2 transition-[translate] duration-150" style={at ? { translate: `calc(-50% + ${at[0] * STICK_PX}px) calc(-50% - ${at[1] * STICK_PX}px)` } : undefined}>
-        <Disc d={36} className={at ? 'fill-chosen' : 'fill-secondary'} />
+        <Disc d={36} body={at ? 'fill-chosen' : 'fill-foreground'} className="opacity-85" />
       </span>
       {at && <Icon icon={Touch05Icon} className={cn(POINTER, 'absolute top-1/2 left-1/2 transition-[translate] duration-150')} style={{ translate: `calc(-10px + ${at[0] * STICK_PX}px) ${-at[1] * STICK_PX}px` }} />}
     </span>

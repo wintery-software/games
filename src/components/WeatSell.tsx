@@ -12,7 +12,7 @@ import { keepNoFocus, placeLook } from '@/components/weatPlace'
 import { t } from '@/i18n'
 import type { Pack } from '@/weat/gear'
 import { offerFor, type SaleAsk, type Shop } from '@/weat/shops'
-import { BODY, NAME, NOTE, WHOLE } from '@/weat/style'
+import { BODY, NAME, NOTE, PICKED_FROM, PICKING, WHOLE } from '@/weat/style'
 
 // What a shop takes (weat/shops.ts `offerFor`), on the screen: all in the pack that it gives anything for; of one picked,
 // so many at once.
@@ -32,8 +32,8 @@ export function SellView({ shop, cash, pack, now, isAsked, onSell, pictureOf }: 
   const coins = offerFor(shop, s, n, now)
   const isShort = coins > cash
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 @xl:flex-row landscape-phone:flex-row">
-      <div role="group" aria-label={t('weat.pack.title')} className="grid min-h-0 flex-1 auto-rows-min grid-cols-2 gap-2 overflow-y-auto overscroll-contain @xl:grid-cols-3 landscape-phone:grid-cols-3">
+    <div className={PICKING}>
+      <div role="group" aria-label={t('weat.pack.title')} className={PICKED_FROM}>
         {here.map(({ s: k, at: i }) => (
           <GlassButton key={i} size="lg" aria-pressed={i === at} className={cn('!h-auto min-w-0 flex-col justify-start gap-1 !px-2 py-2.5', placeLook(i === at))} onMouseDown={keepNoFocus} onClick={() => (setPicked(i), setMany(k.n))}>
             <Picture src={pictureOf(k.kind)} className="size-10" />

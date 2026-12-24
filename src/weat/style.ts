@@ -41,6 +41,8 @@ export const CORNER = 'landscape-phone:px-1.5 landscape-phone:py-0.5 landscape-p
 
 /** Words with no ground, over the world: a line of the ground's colour round each letter. */
 export const OVER = 'text-popover-foreground [-webkit-text-stroke:3px_var(--popover)] [paint-order:stroke_fill]'
+/** The same over a picture that may be light under them, darkened: a soft edge. */
+export const EDGED = '[--edge:color-mix(in_oklab,var(--scrim)_80%,transparent)] [text-shadow:0_0_2px_var(--edge),0_1px_10px_var(--edge)]'
 /** A number that something makes better, or worse. */
 export const BETTER = 'text-good'
 export const WORSE = 'text-destructive'
@@ -69,3 +71,6 @@ export const SMALL = 'text-[11px] leading-none font-semibold tabular-nums'
 /** A panel's width and room: one that asks or tells one thing, and one that holds things. On a phone it is nearly all of the screen. */
 export const PANEL_SMALL = 'w-[min(92vw,400px)]'
 export const PANEL = 'max-h-[82dvh] w-[min(94vw,680px)] overflow-y-auto max-sm:px-3 sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3'
+/** What there is to pick from (`PICKED_FROM`) and the one picked: one under the other in a narrow window, the whole of it scrolled once the list has room for its first rows; else side by side, each scrolled by itself. */
+export const PICKING = 'flex flex-auto shrink-0 flex-col gap-3 @xl:min-h-0 @xl:flex-1 @xl:flex-row landscape-phone:min-h-0 landscape-phone:flex-1 landscape-phone:flex-row'
+export const PICKED_FROM = 'grid shrink-0 grow basis-52 auto-rows-min grid-cols-2 gap-2 overflow-y-auto overscroll-contain @xl:min-h-0 @xl:flex-1 @xl:grid-cols-3 landscape-phone:min-h-0 landscape-phone:flex-1 landscape-phone:grid-cols-3'

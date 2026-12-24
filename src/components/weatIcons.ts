@@ -17,9 +17,7 @@ import {
   Cursor01Icon,
   DashboardSquare01Icon,
   DragDropIcon,
-  FavouriteIcon,
   FirstAidKitIcon,
-  FlashIcon,
   GameController03Icon,
   Gps01Icon,
   GunIcon,
@@ -257,28 +255,6 @@ export const WEAT_ICONS: ReadonlyMap<IconSvgElement, SquareIcon> = new Map<IconS
       ######
       ..##..
       ..##..`),
-  ],
-  [
-    FavouriteIcon,
-    art(`
-      .##.##.
-      #######
-      #######
-      #######
-      .#####.
-      ..###..
-      ...#...`),
-  ],
-  [
-    FlashIcon,
-    art(`
-      ...###.
-      ..###..
-      .###...
-      ######.
-      ...###.
-      ..###..
-      ..#....`),
   ],
   [
     UserMultipleIcon,

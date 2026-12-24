@@ -54,7 +54,7 @@ function Plan() {
   }, [isStill, places])
   const put = (x: number, y: number) => ({ left: `${x * 100}%`, top: `${y * 100}%` })
   return (
-    <div role="img" aria-label={t('weat.refused.plan')} className={cn('relative aspect-square w-full overflow-hidden landscape-phone:w-[calc(100dvh-3rem)]')}>
+    <div role="img" aria-label={t('weat.refused.plan')} className={cn('relative aspect-square w-full overflow-hidden landscape-phone:w-[calc(100dvh-3.5rem)]')}>
       <img src={src} width={1024} height={1024} alt="" draggable={false} className="size-full" />
       {names.map(([name, x, y]) => (
         <span

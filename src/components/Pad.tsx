@@ -291,9 +291,9 @@ export function PadWays({ stick, onHold, zone }: { stick: Stick; onHold: PadHold
         )}
       {style === 'stick' ? (
         <div ref={ring} className="pointer-events-none absolute inset-0 grid place-items-center">
-          {isPixel ? <Disc d={WAYS_D} edge={isRunShown ? 'fill-highlight' : undefined} /> : <GlassCard className={`absolute inset-0 rounded-full ${isRunShown ? 'ring-2 ring-highlight' : ''}`} />}
+          {isPixel ? <Disc d={WAYS_D} edge={isRunShown ? 'fill-highlight' : undefined} className="opacity-60" /> : <GlassCard className={`absolute inset-0 rounded-full ${isRunShown ? 'ring-2 ring-highlight' : ''}`} />}
           <div ref={knob} className={`relative size-14 ${isPixel ? '' : `rounded-full ${shown.length ? 'bg-chosen' : 'bg-foreground/75'}`}`}>
-            {isPixel && <Disc d={KNOB_D} className={shown.length ? 'fill-chosen' : 'fill-secondary'} />}
+            {isPixel && <Disc d={KNOB_D} body={shown.length ? 'fill-chosen' : 'fill-foreground'} className="opacity-85" />}
           </div>
         </div>
       ) : (

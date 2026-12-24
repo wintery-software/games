@@ -18,7 +18,7 @@ import { newStack, roomFor, type GearKind } from '@/weat/gear'
 import { shelfIn } from '@/weat/rooms/shops'
 import { kindName, placeName, thingName } from '@/weat/say'
 import { boxOf, BUY_MAX, goodsOf, leftAt, nextTruckAt, priceAt, SHELVES, shelfOf, shopOf, truckOf, type SaleAsk, type Shelf, type Shop, type ShopAsk, type ShopShows, type Stock } from '@/weat/shops'
-import { NAME, NOTE, PANEL, PANEL_SMALL, WHOLE } from '@/weat/style'
+import { NAME, NOTE, PANEL, PANEL_SMALL, PICKED_FROM, PICKING, WHOLE } from '@/weat/style'
 
 // The shelves of a shop (weat/shops.ts), on the screen: what stands on each, what it costs and how much of it is left;
 // one picked is bought, so many at once.
@@ -110,8 +110,8 @@ export function ShopView({ fixture, own, play, shows, ask, pictureOf }: Omit<Pan
         </GlassButtonGroup>
       )}
       {!isSelling && !kind && <p className="m-auto text-muted-foreground">{t('weat.shop.empty')}</p>}
-      {!isSelling && kind && <div className="flex min-h-0 flex-1 flex-col gap-3 @xl:flex-row landscape-phone:flex-row">
-        <div role="group" aria-label={kindName(at!)} className="grid min-h-0 flex-1 auto-rows-min grid-cols-2 gap-2 overflow-y-auto overscroll-contain @xl:grid-cols-3 landscape-phone:grid-cols-3">
+      {!isSelling && kind && <div className={PICKING}>
+        <div role="group" aria-label={kindName(at!)} className={PICKED_FROM}>
           {here.map((k) => {
             const left = leftAt(stock, k)
             const q = qualityOf(k)

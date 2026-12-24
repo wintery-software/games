@@ -240,6 +240,16 @@ textarea.pixel-field {
     background: var(--pixel-edge);
     border: 2px solid var(--pixel-line);
   }
+  /* (Under a finger it only tells how far one is.) */
+  @media (pointer: coarse) {
+    &::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    &::-webkit-scrollbar-thumb {
+      border: 0;
+    }
+  }
   /* (A browser that draws none by hand: a thin one, in its colours.) */
   @supports not selector(::-webkit-scrollbar) {
     scrollbar-width: thin;
