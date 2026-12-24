@@ -21,6 +21,7 @@ import { ASSET_KINDS, type AssetKind, assetsOf, type AssetsOver, ICON_GROUPS, ty
 import { GEAR_KINDS, type GearKind } from '@/weat/gear'
 import { ICON_GROUP_KEYS, iconsOf, type WeatIcon } from '@/weat/iconList'
 import { filesOf } from '@/weat/recordings'
+import { gearGrouped, named } from '@/weat/say'
 
 // The assets of Weat, on its admin page (WeatAdmin.tsx): the tasks there are (WeatAdminAssets.tsx), and a library of all
 // that may be made anew, each a way to ask for it. The icons are listed from where they are drawn (weat/iconList.ts).
@@ -121,12 +122,12 @@ function useLibrary(kind: AssetKind): readonly Shown[] {
     if (kind === 'icon') {
       // (Those of one name together, though they are drawn in several places.)
       const groups = Map.groupBy(ICON_GROUP_KEYS, (g) => ICON_GROUPS[g].name)
-      return [...groups].flatMap(([group, keys]) => keys.flatMap((g) => iconsOf(g, ICON_SOURCE).map((icon) => ({ asset: icon.asset, name: icon.name, group, icon }))))
+      return [...groups].flatMap(([group, keys]) => named(keys.flatMap((g) => iconsOf(g, ICON_SOURCE)), (icon) => icon.name).map((icon) => ({ asset: icon.asset, name: icon.name, group, icon })))
     }
-    if (kind === 'sound') return Object.entries(sounds).map(([id, sound]) => ({ asset: `sound/${id}`, name: id, group, about: sound.when, sound }))
-    return assetsOf(GEAR_KINDS)
-      .filter((a) => kindOf(a) === kind)
-      .map((asset) => ({ asset, name: assetName(asset), group, ...(kind === 'gear' && { gear: subjectOf(asset) as GearKind }) }))
+    if (kind === 'sound') return named(Object.entries(sounds), ([id]) => id).map(([id, sound]) => ({ asset: `sound/${id}`, name: id, group, about: sound.when, sound }))
+    const assets = assetsOf(GEAR_KINDS).filter((a) => kindOf(a) === kind)
+    if (kind === 'gear') return gearGrouped(assets.map((a) => subjectOf(a) as GearKind)).flatMap(({ name: group, kinds }) => kinds.map((gear) => ({ asset: `gear/${gear}`, name: assetName(`gear/${gear}`), group, gear })))
+    return named(assets, assetName).map((asset) => ({ asset, name: assetName(asset), group }))
   }, [kind, sounds])
 }
 

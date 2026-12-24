@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { sendAdmin } from '@/components/AuditReason'
 import { PageTurner, usePages } from '@/components/Pages'
@@ -8,11 +8,11 @@ import { FieldError } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { DraftActions, useDraft, WithDraft } from '@/components/WeatAdminDraft'
-import { Good, SWITCH_AT_END } from '@/components/WeatAdminGoods'
+import { Good, GroupedRows, SWITCH_AT_END } from '@/components/WeatAdminGoods'
 import { Figure, Figures, Money, Part } from '@/components/WeatAdminParts'
 import { NotLoaded } from '@/components/WeatAdminSection'
 import { type MarketAct, type MarketRow, monthText, nextValue, SERIES } from '@/weat/market'
-import { gearName } from '@/weat/say'
+import { gearListed, gearName } from '@/weat/say'
 
 // Which prices follow the real ones, on Weat's admin page (WeatAdmin.tsx), and those that would
 // change by too much at once, to be agreed to here (worker/weatMarket.ts). What is done here is done at once.
@@ -30,7 +30,9 @@ export const WeatAdminMarket = () => <WithDraft>{() => <Market />}</WithDraft>
 function Market() {
   const { refresh } = useDraft()
   const [kept, setKept] = useState<{ rows: MarketRow[]; readAt: number | null } | 'failed' | null>(null)
-  const following = usePages('market', kept && kept !== 'failed' ? kept.rows : [], MARKET_PAGE)
+  const rows = useMemo(() => new Map(kept && kept !== 'failed' ? kept.rows.map((r) => [r.item, r]) : []), [kept])
+  const items = useMemo(() => gearListed([...rows.keys()]), [rows])
+  const following = usePages('market', items, MARKET_PAGE)
   const [isBusy, setIsBusy] = useState(false)
   const [trouble, setTrouble] = useState('')
   const load = useCallback(async () => {
@@ -50,7 +52,7 @@ function Market() {
   if (!kept) return null
   if (kept === 'failed') return <NotLoaded onAgain={() => void load()} />
   if (!kept.rows.length) return <Part name="实际物价" action={<ToFormula />}><p className="py-6 text-center text-muted-foreground">尚未获取物价数据</p></Part>
-  const waiting = kept.rows.filter((r) => r.nextMonth !== null && r.value !== null && !r.isHeld)
+  const waiting = items.map((k) => rows.get(k)!).filter((r) => r.nextMonth !== null && r.value !== null && !r.isHeld)
   const latest = kept.rows.map((r) => r.month).sort().at(-1)!
   return (
     <>
@@ -104,23 +106,28 @@ function Market() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {following.rows.map((r) => (
-              <TableRow key={r.item}>
-                <TableCell className="w-full pl-0! md:w-auto">
-                  <Good kind={r.item} note={<span className="text-xs text-muted-foreground md:hidden">{SERIES[r.series]}</span>} />
-                </TableCell>
-                {/* (On a phone the series is under the name of the thing, and the month under the level.) */}
-                <TableCell className="max-md:text-right">
-                  <span className="text-muted-foreground max-md:hidden">{SERIES[r.series]}</span> <span className="tabular-nums">{r.level}</span>
-                  <span className="block text-xs text-muted-foreground tabular-nums md:hidden">{monthText(r.month)}</span>
-                </TableCell>
-                <TableCell className="text-right text-muted-foreground tabular-nums max-md:hidden">{monthText(r.month)}</TableCell>
-                <TableCell className="text-right">{r.value === null ? <span className="text-muted-foreground">未设定</span> : <Money n={r.value} />}</TableCell>
-                <TableCell className="pr-0! text-right">
-                  <Switch className={SWITCH_AT_END} aria-label={`${gearName(r.item)}跟随实际物价`} checked={!r.isHeld} disabled={isBusy || r.value === null} onCheckedChange={(isOn) => void act({ act: isOn ? 'follow' : 'hold', item: r.item })} />
-                </TableCell>
-              </TableRow>
-            ))}
+            <GroupedRows kinds={following.rows} all={items} span={5}>
+              {(k) => {
+                const r = rows.get(k)!
+                return (
+                  <TableRow key={r.item}>
+                    <TableCell className="w-full pl-0! md:w-auto">
+                      <Good kind={r.item} note={<span className="text-xs text-muted-foreground md:hidden">{SERIES[r.series]}</span>} />
+                    </TableCell>
+                    {/* (On a phone the series is under the name of the thing, and the month under the level.) */}
+                    <TableCell className="max-md:text-right">
+                      <span className="text-muted-foreground max-md:hidden">{SERIES[r.series]}</span> <span className="tabular-nums">{r.level}</span>
+                      <span className="block text-xs text-muted-foreground tabular-nums md:hidden">{monthText(r.month)}</span>
+                    </TableCell>
+                    <TableCell className="text-right text-muted-foreground tabular-nums max-md:hidden">{monthText(r.month)}</TableCell>
+                    <TableCell className="text-right">{r.value === null ? <span className="text-muted-foreground">未设定</span> : <Money n={r.value} />}</TableCell>
+                    <TableCell className="pr-0! text-right">
+                      <Switch className={SWITCH_AT_END} aria-label={`${gearName(r.item)}跟随实际物价`} checked={!r.isHeld} disabled={isBusy || r.value === null} onCheckedChange={(isOn) => void act({ act: isOn ? 'follow' : 'hold', item: r.item })} />
+                    </TableCell>
+                  </TableRow>
+                )
+              }}
+            </GroupedRows>
           </TableBody>
         </Table>
         <PageTurner of={following} />

@@ -8,12 +8,12 @@ import { AXLE, isTaxi as isTaxiLook, TAXI_KINDS, taxiLook } from '../cars'
 import { STAMINA_MAX } from '../stamina'
 import { HEALTH_MAX } from '../day'
 import { burnt, crashCost, crashHarm, DRIVE, filled, isShattering, leapHarm, LEAP, paceOn, powerOf, ramHarmTo, ramHarmToRobot, steerMost, weakness } from '../driving'
-import { type Gun, GUNS, type GunKind, leftAt, mostOf, PIERCE } from '../guns'
+import { type Gun, GUNS, leftAt, mostOf, PIERCE } from '../guns'
 import { DOWN, downBy } from '../traffic'
 import { ROBOT_KINDS, robotOf } from '../robots'
 import { type Eye, eyeHealth, eyesOf, TAXIS_HAVE } from '../taxiEyes'
 import { type GameFunction, HEALTH, KMH, over, share, until } from './kinds'
-import { bikeWord, gearWord, pickOf, ROBOT_INPUT } from './words'
+import { bikeWord, GUN_KINDS, gunInput, pickNamed, pickOf, ROBOT_INPUT } from './words'
 
 /** As the page moves a car: this often (s). */
 const DT = 1 / 60
@@ -37,11 +37,10 @@ function took(from: number, to: number, wheel: { gas: number; isBraking: boolean
 }
 const GO = { gas: 1, isBraking: false }
 const STOP = { gas: 0, isBraking: true }
-const GUN_KINDS = Object.keys(GUNS) as GunKind[]
 const TAXI_WORDS = TAXI_KINDS.map((k) => ({ driverless: '无人驾驶出租车', twoSeater: '双座无人驾驶出租车' })[k])
 /** (An ordinary one; one that goes by electricity; the taxis of the machines.) */
 const CAR_LOOKS = [0, 6, ...TAXI_KINDS.map(taxiLook)]
-const CAR_INPUT = pickOf('car', '车辆', ['燃油车', '电动车', ...TAXI_WORDS])
+const CAR_INPUT = pickNamed('car', '车辆', ['燃油车', '电动车', ...TAXI_WORDS])
 const SIDE_WORDS = ['车头', '车尾', '左侧', '右侧']
 const PARTS = [['车身', 'body'], ['车窗', 'pane'], ['轮胎', 'tyre']] as const
 const ROLLS = { gas: 0, isBraking: false }
@@ -273,7 +272,7 @@ export const CARS: readonly GameFunction[] = [
     },
     bars: [{ name: `车辆${HEALTH}`, y: {}, of: () => [{ name: '普通汽车', value: CAR_HEALTH }, ...TAXI_KINDS.map((k, i) => ({ name: TAXI_WORDS[i], value: healthOf(taxiLook(k)) }))] }],
     trial: {
-      inputs: [pickOf('gun', '枪械', GUN_KINDS.map(gearWord), GUN_KINDS.indexOf('ar15')), pickOf('kind', '车辆', TAXI_WORDS)],
+      inputs: [gunInput('ar15'), pickNamed('kind', '车辆', TAXI_WORDS)],
       facts: ({ gun, kind }) => {
         const g: Gun = GUNS[GUN_KINDS[gun]]
         const one = g.damage * g.pellets
@@ -307,7 +306,7 @@ export const CARS: readonly GameFunction[] = [
     pages: [{ id: 'functions/pierce', name: '子弹穿透力' }, { id: 'functions/carSides', name: '车辆受击面' }],
     curves: [{ name: '穿透力与车辆伤害比例', x: { name: '穿透力', ...share, from: 0, to: 1 }, y: { name: '伤害比例', ...share }, lines: () => PARTS.map(([name, part]) => ({ name, of: (pierce) => shotShare(part, pierce) })) }],
     trial: {
-      inputs: [pickOf('gun', '枪械', GUN_KINDS.map(gearWord), GUN_KINDS.indexOf('m82')), CAR_INPUT, pickOf('side', '受击面', SIDE_WORDS, 2), { key: 'far', name: '距离', unit: '米', first: 50, from: 0, to: 800, step: 5 }],
+      inputs: [gunInput('m82'), CAR_INPUT, pickOf('side', '受击面', SIDE_WORDS, 2), { key: 'far', name: '距离', unit: '米', first: 50, from: 0, to: 800, step: 5 }],
       facts: ({ gun, car, side, far }) => {
         const g: Gun = GUNS[GUN_KINDS[gun]]
         const look = CAR_LOOKS[car]

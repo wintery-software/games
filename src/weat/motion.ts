@@ -120,12 +120,32 @@ function swingOf(how: Swinging, kg: number, isBack: boolean, isBoth: boolean): B
     { ...on, pose: { armR: 0.55, outR: -0.25 * aside, elbowR: 0.3, grip: 2.2, chestYaw: turn * aside, chestPitch: bend * 0.8, hipY: -heavy * 0.04 } },
   ]
 }
-/** A gun held out, so its barrel is level: the hand turns as much back as the arm goes up. */
-const level = (arm: number, elbow: number) => ({ armR: arm, elbowR: elbow, grip: PI / 2 + arm + elbow })
-const AIMED: Record<'pistol' | 'long', Pose> = {
-  pistol: { ...level(1.42, 0.12), outR: -0.2, armL: 1.38, outL: -0.42, elbowL: 0.25, headPitch: 0.05, chestPitch: 0, hipPitch: 0 },
-  long: { ...level(0.85, 0.85), outR: 0.05, armL: 1.3, outL: -0.5, elbowL: 0.2, headPitch: 0.1, headRoll: 0.12, chestPitch: 0, hipPitch: 0 },
-}
+/**
+ * How a gun is held up at what it is aimed at (gunHold.ts puts it there, and the arms to it): how much of that is seen, 0
+ * to 1, and of the left hand on it; which way its barrel points from where the body faces, to the left, and how far up
+ * (rad), with all that shakes it; and how far its kick has it back (m).
+ */
+export type Held = { k: number; kLeft: number; turn: number; pitch: number; back: number }
+/** Aimed at: which way (rad, in the world), and up by how much for each metre. */
+type Aim = { way: number; rise: number }
+/** So soon is it up, and down again (1/s). */
+const HOLD_K = 26
+/** The trunk turns to where it is aimed as far as this (rad), so much of it the chest; past that the feet do. */
+export const AIM_TURN = 1.3
+const AIM_CHEST = 0.7
+/** One with a long gun stands with that shoulder back; and either leans into it (rad). */
+const BLADED = { long: -0.4, pistol: 0 } as const
+const AIM_LEAN = 0.1
+/**
+ * What shakes a gun that is held up (rad): it goes to either side with the shoulders, so much as they do, and up and down
+ * with each step, walking and running; off the ground, up and then down with the body (for each m/s); and with what is
+ * done to the body: so much of a blow's or a landing's bend, and of the gun's own kick, which has it back too (m).
+ */
+const SHAKES = { side: 0.24, walk: 0.008, run: 0.045, air: 0.012, bend: 0.4, twist: 0.4, kick: 0.3, back: 0.3 } as const
+/** No further back than this (m), whatever it fires. */
+const BACK_MOST = 0.18
+/** That much of it, and never past the most: it slows as it comes near, and so never stops dead there. */
+const upTo = (x: number, most: number) => most * Math.tanh(x / most)
 /** A gun being filled: the left hand to it and away, over and over. */
 const FILLS: Pose[] = [
   { armR: 0.75, elbowR: 0.9, grip: 2.9, outR: -0.1, armL: 0.75, outL: -0.6, elbowL: 0.9, headPitch: 0.35, chestPitch: 0.08 },
@@ -271,6 +291,16 @@ export class Motion {
   private side = 0
   private sideV = 0
   private hold: Hold = 'none'
+  /** What the gun in hand is held up at, as long as it is told so; and, fired, for how long still (s), and at what. */
+  private aimedAt: Aim | null = null
+  private firedS = 0
+  /** (null: where they face.) */
+  private firedAt: Aim | null = null
+  readonly held: Held = { k: 0, kLeft: 0, turn: 0, pitch: 0, back: 0 }
+  private heldV = 0
+  private leftK = 1
+  /** How far what shakes a gun that is held up has it aside of where it is aimed now (rad): to the left, and up. */
+  readonly shake = { side: 0, up: 0 }
   private carried: Carried = { ...HANGS }
   private carriedV: Carried = { armR: 0, outR: 0, elbowR: 0, grip: 0, armL: 0, outL: 0, elbowL: 0, swayR: 0, swayL: 0 }
   private loose = { x: 0, xV: 0, z: 0, zV: 0, upV: 0 }
@@ -306,9 +336,21 @@ export class Motion {
     this.play(swingOf(how, kg, this.swings++ % 2 === 1, isBoth))
     this.way = way
   }
-  /** The gun they hold out, and its kick; let down again after so long (s). */
-  shoot(s: number, kick: number) {
-    this.play([{ s, k: 34, pose: AIMED[this.hold === 'long' ? 'long' : 'pistol'] }])
+  /** The gun in hand held up at that from now on, wherever the body faces; null: no longer. */
+  aim(at: Aim | null) {
+    this.aimedAt = at
+  }
+  /** The gun they hold fired, and its kick: at what it is aimed at, or where they face, and there at once (with no kick, only held out, as soon as it comes); let down again after so long (s). */
+  shoot(s: number, kick: number, at?: Aim) {
+    this.stop()
+    this.firedS = s
+    this.firedAt = at ?? null
+    if (kick) {
+      this.held.k = this.held.kLeft = this.leftK = 1
+      this.heldV = 0
+      const off = at ? turnOf(this.yaw, at.way) : 0
+      if (at && abs(off) > AIM_TURN) (this.yaw = at.way - Math.sign(off) * AIM_TURN), (this.yawV = 0)
+    }
     this.push('armR', 5 * kick)
     this.push('armL', 4.5 * kick)
     this.push('chestPitch', -2.2 * kick)
@@ -424,13 +466,47 @@ export class Motion {
     this.doing(dt)
     this.aside(dt)
     p[J.headYaw] -= (p[J.hipYaw] + p[J.chestYaw] - facing) * 0.8
+    this.holdUp(dt, o)
     this.done(dt)
     const falls = this.fall.step(dt, o.deadS ?? null)
     if (falls) this.lie(falls)
     this.hang(dt)
   }
+  /** A gun held up: the trunk turned to where it points, and what shakes it. */
+  private holdUp(dt: number, o: Going) {
+    if (this.kind) return
+    const { held, shake, hit, pose: p } = this
+    const run = runOf(o.step)
+    const isIn = min(1, max(o.step, this.stepL) / 0.6)
+    shake.side = SHAKES.side * -cos(o.stride) * mix(0.16, 0.42, run) * isIn + upTo(hit[J.chestYaw], 1) * SHAKES.twist
+    shake.up = mix(SHAKES.walk, SHAKES.run, run) * isIn * cos(2 * (o.stride - mix(0.19, 1.07, run))) + clamp(o.vy, -8, 8) * SHAKES.air * o.leap - upTo(hit[J.chestPitch], 1) * SHAKES.bend + upTo(hit[J.armR], 1) * SHAKES.kick
+    this.firedS = max(0, this.firedS - dt)
+    const at = this.aimedAt ?? (this.firedS ? (this.firedAt ?? { way: o.facing, rise: 0 }) : null)
+    // (Being filled it is down, and their hands are full with whatever else they do; but for a thing picked up in passing.)
+    const isBusy = this.beat >= 0 && this.beats !== PICK_UP
+    const isUp = !!at && !isBusy && !this.fall.isFloored && !this.rest && (o.deadS ?? null) === null && (this.hold === 'long' || this.hold === 'pistol')
+    if (!isUp && held.k < 1e-3) return void (held.k = held.kLeft = this.heldV = 0)
+    const e = exp(-HOLD_K * dt)
+    const off = held.k - (isUp ? 1 : 0)
+    const pull = this.heldV + HOLD_K * off
+    held.k = clamp((isUp ? 1 : 0) + (off + pull * dt) * e, 0, 1)
+    this.heldV = (this.heldV - HOLD_K * pull * dt) * e
+    if (isUp && held.k > 0.999) held.k = 1
+    this.leftK = mix(this.leftK, this.beats === PICK_UP && this.beat >= 0 ? 0 : 1, 1 - exp(-dt * 18))
+    held.kLeft = held.k * this.leftK
+    if (at) (held.turn = clamp(turnOf(this.yaw, at.way), -AIM_TURN, AIM_TURN) + shake.side), (held.pitch = atan2(at.rise, 1) + shake.up)
+    held.back = upTo(max(0, hit[J.armR]), BACK_MOST / SHAKES.back) * SHAKES.back
+    const k = held.k
+    p[J.chestYaw] += (held.turn * AIM_CHEST + BLADED[this.hold === 'long' ? 'long' : 'pistol']) * k
+    p[J.hipYaw] += held.turn * (1 - AIM_CHEST) * k
+    p[J.chestPitch] += AIM_LEAN * k
+    // (Their eyes are on it, along the barrel.)
+    p[J.headYaw] = mix(p[J.headYaw], held.turn - p[J.hipYaw] - p[J.chestYaw], k)
+    p[J.headPitch] = mix(p[J.headPitch], 0.04 - held.pitch - p[J.chestPitch] - p[J.hipPitch], k)
+    if (this.hold === 'long') p[J.headRoll] += 0.1 * k
+  }
   private turn(dt: number, o: Going) {
-    const k = this.beat >= 0 && !this.kind && this.way === null ? STRIKE_TURN_K : this.kind ? TURN_K * 0.7 : TURN_K
+    const k = (this.beat >= 0 || this.firedS > 0) && !this.kind && this.way === null ? STRIKE_TURN_K : this.kind ? TURN_K * 0.7 : TURN_K
     const off = turnOf(this.yaw, o.facing)
     // (Drawn there as by a spring that does not swing: exact, however long the frame.)
     const e = exp(-k * dt)

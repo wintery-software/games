@@ -37,7 +37,7 @@ import { policyFrom } from './luckPolicy'
 import { renewKept } from './oldKept'
 import type { Counts } from './performance'
 import { Folk, packOf, type One } from './folk'
-import { laneAt, Papers, RANGE_M, RISE_MOST } from './range'
+import { laneAt, Papers, RANGE_M } from './range'
 import { sightIn, type Sight } from './sight'
 import { Staff } from './staff'
 import { SwingDoors } from './swing'
@@ -78,7 +78,7 @@ import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, typ
 import { survivorsLand } from './shut'
 import { addStamina, canRun, exert, type Gait, isRested, rested, resumed, sitOn, sleepOn, spend, type Stamina, strain } from './stamina'
 import { effort, guard, healthMost, healthRate, loadOf, melee, might, reloading, rest, stepEffort, strayNow, swinging } from './stats'
-import { MUZZLE_H, wayToCar } from './shot'
+import { MUZZLE_H, RISE_MOST, wayToCar } from './shot'
 import { clockAt, isNight } from './sun'
 import { CHEST_H, fallHarm, floorAt, isInWire, isWetAt, PLAYER_H, PLAYER_R, WALK, type Boxes } from './walk'
 import { type Team, Teams } from './teams'
@@ -104,6 +104,11 @@ const SCRIPT_EVERY_S = 0.2
 /** One may look so much farther along a gun than it reaches (m), for they walk on meanwhile; and shoot up or down by so much for each metre at what is there. */
 const EYE_OVER = 10
 const EYE_RISE_MOST = 0.4
+/** One who has come so much farther than as fast as their page says they go (m) goes as fast as one runs; so much of it is let pass (m/s), for what they send does not come evenly. */
+const UNSAID_MOST = 1.5
+const UNSAID_V = 0.5
+/** Aimed at a car, a barrel points no farther aside of it than this (rad). */
+const ASIDE_MOST = 0.4
 /** An explosion leaves no pit so near the combat centre's fences (so many times the pit's radius); and one from before them runs out so far from them (m). */
 const PIT_CLEAR_K = 1.5
 const PIT_FADE_M = 2
@@ -231,7 +236,7 @@ export const NOBODY = { id: 'nobody', name: NOBODY_NAME }
 
 export type Player = { id: string; name: string; /** Never in the world yet: kept as they chose who they are, or as it loaded. */ isNew?: boolean; /** Chosen before they are first in the world (gender.ts, look.ts); none: not yet. */ gender?: Gender; look?: Look; /** What they are operated on for, if they are (medical.ts). */ surgery?: Operation | null; x: number; y: number; z: number; facing: number; isMoving: boolean; health: number; bag: Bag; bombs: number; life: Life; pack: Pack; hand: number; coins: number; effects: Effects; spans?: Spans; powers?: Powers; stamina: Stamina; worn: Worn; wornLeft?: WornLeft; /** Where they last fell, until they have been back; in a room, where one comes out of it. */ fellAt?: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark?: { x: number; z: number } | null; /** The errand they are on, and those taken in a half hour (errands.ts). */ errand?: Errand | null; errandsTaken?: ErrandsTaken; /** What they have added to the alliance's goals (alliance.ts). */ gave?: Gave; /** What they have moved in a half hour (work.ts), and whether they have a crate in their hands (not kept). */ work?: Work; isLoaded?: boolean; /** The place whose crates they have taken on to move. */ job?: string | null; /** The building they have their home in (rooms.ts). */ flat?: string | null; /** When they were last put free of where they were stuck (ms, as `now`). */ freedAt?: number; /** And when they last ended their own life. */ endedAt?: number; /** What they keep there; none: nothing yet. */ store?: HomeKept; /** How good their workbench there is (forge.ts); none: as it came. */ bench?: number; /** What they have met (codex.ts); none: nothing yet. */ codex?: CodexEntry[]; /** Their experience, and the points on their attributes (attributes.ts); none: nothing yet. */ xp?: number; points?: Points; /** Kept: the room they were in; x, y and z are then where they come out of it. */ inRoom?: KeptIn; /** The land they were in: it may have been made again since. */ land?: string }
 /** `home`: where they came in (one of the land's `roads`; null: the birthplace), not kept; `arrivedAt`: when; `fallFrom`: the highest they have been since they last stood on something; `droppedBy`: whose machine let them go up there. */
-export type Here = Player & { inside: InRoom | null; codex: CodexEntry[]; xp: number; points: Points } & { fallFrom: number; droppedBy: Cause['by']; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean; isDown: boolean; isNew: boolean; home: number | null; arrivedAt: number; /** As the dev panel has them (`dev`). */ isSafe: boolean; isTireless: boolean; /** What they fire takes no round, and filling a gun neither rounds nor time. */ hasEndlessRounds: boolean; pace: number; isRunning: boolean; heardAt: number; swungAt: number; /** Their page is still loading: no one meets them until it says they are here. */ isComing: boolean; /** They ride a lift, until then at the latest: no one meets them before they are out of it. */ rideUntil: number; /** On their way through a door (indoors.ts); and how many times more nothing harms them on such a way, as it was then. */ passing: Passing | null; guards: { n: number; at: number }; /** Filling the gun in that place of the pack, until then. */ reload: { slot: number; stack: Stack; at: number } | null; usedAt: number; sparedUntil: number; /** When they last struck or were struck; and since when they have been about one place, which that is. */ foughtAt: number; stays: { x: number; z: number; from: number }; /** Knocked off their feet, until then; and the car they are dragged under. */ flooredUntil: number; under: number | null; /** What of their stamina they were last told. */ toldStamina: number; /** The car whose driver they have a gun on. */ aimsAt: number | null; /** The place far off they look at along their gun (`eyeOf`). */ eye: { x: number; z: number } | null; /** The car they drive; and, on two wheels, whether they tread its pedals, or push. */ drives: number | null; isTreading?: boolean; isFolk: boolean; /** Whether they have jumped, and are not down yet; where they stood last and the highest they have been since (y); and, a blow on the way down having struck nothing, until when they stagger. */ air?: 'rises' | 'falls' | null; leap?: { stoodY: number; topY: number }; staggersUntil?: number }
+export type Here = Player & { inside: InRoom | null; codex: CodexEntry[]; xp: number; points: Points } & { fallFrom: number; droppedBy: Cause['by']; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean; isDown: boolean; isNew: boolean; home: number | null; arrivedAt: number; /** As the dev panel has them (`dev`). */ isSafe: boolean; isTireless: boolean; /** What they fire takes no round, and filling a gun neither rounds nor time. */ hasEndlessRounds: boolean; pace: number; isRunning: boolean; heardAt: number; swungAt: number; /** Their page is still loading: no one meets them until it says they are here. */ isComing: boolean; /** They ride a lift, until then at the latest: no one meets them before they are out of it. */ rideUntil: number; /** On their way through a door (indoors.ts); and how many times more nothing harms them on such a way, as it was then. */ passing: Passing | null; guards: { n: number; at: number }; /** Filling the gun in that place of the pack, until then. */ reload: { slot: number; stack: Stack; at: number } | null; usedAt: number; sparedUntil: number; /** When they last struck or were struck; and since when they have been about one place, which that is. */ foughtAt: number; stays: { x: number; z: number; from: number }; /** Knocked off their feet, until then; and the car they are dragged under. */ flooredUntil: number; under: number | null; /** What of their stamina they were last told. */ toldStamina: number; /** The car whose driver they have a gun on. */ aimsAt: number | null; /** The place far off they look at along their gun (`eyeOf`). */ eye: { x: number; z: number } | null; /** The car they drive; and, on two wheels, whether they tread its pedals, or push. */ drives: number | null; isTreading?: boolean; isFolk: boolean; /** Whether they have jumped, and are not down yet; where they stood last and the highest they have been since (y); and, a blow on the way down having struck nothing, until when they stagger. */ air?: 'rises' | 'falls' | null; leap?: { stoodY: number; topY: number }; staggersUntil?: number; /** How fast they go over the ground (m/s), as their page has it, told when; and how much farther they have come than that (m). */ goes?: { v: number; at: number; unsaid: number } }
 /** What someone is eating or putting to use, from where in their pack; begun, and done (s). */
 type Use = { slot: number; stack: Stack; from: number; at: number }
 /** Laid down: some of one thing, or coins. */
@@ -1509,6 +1514,12 @@ export class World {
     p.facing = m.facing
     p.isMoving = !!m.isMoving
     p.isRunning = p.isMoving && !!m.isRunning && canRun(p.stamina) && !isLame(p.effects) && !p.isLoaded && !this.uses.has(p.id)
+    if (isFiniteAll(m.v)) {
+      const v = Math.max(0, m.v!)
+      const was = p.goes ?? { v, at: this.time, unsaid: 0 }
+      const s = Math.min(1, this.time - was.at)
+      p.goes = { v, at: this.time, unsaid: Math.max(0, was.unsaid + far - (Math.max(v, was.v) * 1.1 + UNSAID_V) * s) }
+    }
     p.heardAt = this.time
     p.isMoved = true
     if (Math.hypot(p.x - p.stays.x, p.z - p.stays.z) > STAYS_R) p.stays = { x: p.x, z: p.z, from: this.time }
@@ -1622,10 +1633,12 @@ export class World {
     const car = aim && isFiniteAll(aim.along, aim.across, aim.high) && !p.inside ? this.traffic.all.get(aim.car) : undefined
     const room = p.inside && planOf(p.inside.place)
     const isAtRange = !!room && roomZoneAt(room, p.inside!.slot, p) === 'range'
-    const riseMost = isAtRange || p.isFolk ? RISE_MOST : this.eyeOf(p) ? EYE_RISE_MOST : 0
-    const way = car ? wayToCar(p, car, aim!) : { facing, rise: isFiniteAll(rise) ? Math.max(-riseMost, Math.min(riseMost, rise!)) : 0 }
+    const within = (v: number | undefined, most: number) => (isFiniteAll(v) ? Math.max(-most, Math.min(most, v!)) : 0)
+    const way = car ? wayToCar(p, car, aim!) : { facing, rise: within(rise, this.eyeOf(p) ? EYE_RISE_MOST : RISE_MOST) }
+    // (Their barrel points a little aside of it: they walk, or it kicks.)
+    if (car) (way.facing += within(aim!.aside, ASIDE_MOST)), (way.rise += within(aim!.lift, ASIDE_MOST))
     facing = way.facing
-    const ends = this.horde.shoot(p, facing, { ...g, damage: g.damage * might(p).value, ...(isAtRange && { range: Math.max(RANGE_M, g.range) }) }, strayNow(p, p), way.rise, room ? this.sightOf(p.inside!.slot, room) : undefined, !!p.air)
+    const ends = this.horde.shoot(p, facing, { ...g, damage: g.damage * might(p).value, ...(isAtRange && { range: Math.max(RANGE_M, g.range) }) }, strayNow(p, this.speedOf(p)), way.rise, room ? this.sightOf(p.inside!.slot, room) : undefined, !!p.air)
     if (isAtRange) {
       const papers = this.papers.shot(p.inside!.slot, { x: p.x, y: p.y + MUZZLE_H, z: p.z }, ends)
       if (papers.length) this.news.push({ t: 'papers', slot: p.inside!.slot, papers })
@@ -1636,6 +1649,11 @@ export class World {
     p.pack[p.hand] = null
     this.no(p, 'weat.no.broken', { thing: [`weat.gear.${stack.kind}`] })
     this.packNew(p)
+  }
+  /** How fast they go over the ground (m/s). */
+  private speedOf(p: Here) {
+    if (p.goes && p.goes.unsaid < UNSAID_MOST && !p.isFolk) return p.goes.v
+    return p.isRunning || p.goes ? WALK.v * WALK.runTimes : p.isMoving ? WALK.v : 0
   }
   /** Whoever drives the car they have a gun on sees it, near enough. */
   private holdUp(p: Here) {

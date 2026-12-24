@@ -3,6 +3,7 @@
 
 import { listOf, localeNow, t, textOf } from '@/i18n'
 import type { Locale } from '@/i18n/locales'
+import { byName, inGroups } from '@/shared/nameOrder'
 import type { AffixId } from './affixes'
 import type { AttributeKind } from './attributes'
 import type { BikeKind } from './bikes'
@@ -12,6 +13,7 @@ import type { CodexSection } from './codex'
 import type { Doing } from './doings'
 import { effectOf, type EffectKind } from './effectKinds'
 import { gearOf, isGraded, type Gear, type GearKind, type Stack } from './gear'
+import { GEAR_GROUPS, type GearGroup, gearGroupOf, isArmGroup } from './gearGroups'
 import { type Landmark, landmarksOf } from './landmarks'
 import type { Cause } from './net'
 import type { Fixture } from './rooms'
@@ -37,6 +39,7 @@ export const attributeName = (kind: AttributeKind) => t(`weat.attribute.${kind}`
 export const weatherName = (kind: WeatherKind) => t(`weat.weather.${kind}`)
 export const wearName = (place: WearPlace) => t(`weat.wear.${place}`)
 export const kindName = (kind: Shelf | CodexSection['key']) => t(`weat.kind.${kind}`)
+export const groupName = (group: GearGroup) => (isArmGroup(group) ? t(`weat.gearGroup.${group}`) : kindName(group))
 export const affixName = (id: AffixId) => t(`weat.affix.${id}`)
 export const categoryName = (category: Category) => t(`weat.category.${category}`)
 /** A place's: what an admin named it, its own, as on its sign, or what it is called here. */
@@ -46,6 +49,11 @@ export function placeName(id: string): string {
   const key = `weat.place.${id}`
   return t.has(key) ? t(key as 'weat.place.aid') : (placeOfId(id)?.name ?? '')
 }
+/** Things of any sort as they are listed: by their names in the player's language. */
+export const named = <T>(all: readonly T[], nameOf: (one: T) => string) => byName(all, nameOf, localeNow())
+/** Gear as it is listed: in its groups (gearGroups.ts), and by name in each. */
+export const gearGrouped = <K extends GearKind>(kinds: readonly K[]) => inGroups(kinds, gearGroupOf, GEAR_GROUPS, gearName, localeNow()).map(({ group, all }) => ({ name: groupName(group), kinds: all }))
+export const gearListed = <K extends GearKind>(kinds: readonly K[]) => gearGrouped(kinds).flatMap((g) => g.kinds)
 /** What may be done at a thing (doings.ts). */
 export const doingName = ({ name, values }: Doing) => textOf([name, values])
 /** Several of them, in a row; of many, the first. */
