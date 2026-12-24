@@ -1350,7 +1350,8 @@ export class World {
     const g = gunAt(p.pack, p.hand)
     if (!g || p.reload || p.pack[p.hand]!.loaded! >= g.holds) return
     if (p.hasEndlessRounds) return this.fill(p, p.hand)
-    if (!countOf(p.pack, g.ammo)) return this.no(p, 'weat.no.ammo', { ammo: [`weat.gear.${g.ammo}`] })
+    // (With none left the page shows it by itself, play.ts.)
+    if (!countOf(p.pack, g.ammo)) return
     this.stopUse(p)
     const s = round(g.reloadS * reloading(p).value)
     p.reload = { slot: p.hand, stack: p.pack[p.hand]!, at: this.time + s }
