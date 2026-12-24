@@ -93,7 +93,8 @@ describe('a shot fired in the air', () => {
   })
   test('is so on the way up and down, and not on the ground', () => {
     const wide = (ups: number[]) => {
-      const { w, p, at } = make('pistol', 20)
+      // (No one before them: a shot is told to end in the middle of whoever it strikes.)
+      const { w, p, at } = make('pistol', -6)
       Object.assign(p.pack[0]!, { loaded: 5 })
       ups.forEach(at)
       w.drain()
