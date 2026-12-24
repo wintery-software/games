@@ -1,9 +1,9 @@
 // The player's map (components/WeatMap.tsx), and the dev panel's: the whole area seen from straight above, a pixel to a
 // cell, as it is now, or as it was last known to be: what players have built and dug is on it, once the page has heard
-// of it. It is kept square by square, each drawn again as it changes; under those not here yet lies a picture of the
-// part of the land they are in, as it was made (scripts/weat-pictures.mjs).
+// of it. Under it lies a picture of each part of the land as it was made (scripts/weat-pictures.mjs); over that only the
+// squares that have changed are drawn, each again as it changes. (All of them are, till the picture has come.)
 
-import { CHUNK, chunkOf, cornerOf, HEIGHT, inChunk, LAND_PARTS, PART_SIZE, partAt, SQUARES, squaresRound } from './grid'
+import { CHUNK, chunkOf, cornerOf, HEIGHT, inChunk, LAND_PARTS, PART_SIZE, PART_SQUARES, partAt, SQUARES, squaresRound } from './grid'
 import { isCar, isMaterial, isPlane, isTree, kindOf, treeOf } from './kinds'
 import { turned } from './geo'
 import type { Line } from './land'
@@ -40,19 +40,24 @@ export class LandMap {
   /** Of each part of the land, once a square of it has been read. */
   private parts: ({ tones: Uint8Array; heights: Uint8Array } | null)[] = LAND_PARTS.map(() => null)
   private trees: (Tree[] | null)[] = Array(SQUARES).fill(null)
+  /** What has changed, and what it takes to draw that; and what is only to be drawn where there is no picture of it. */
   private stale = new Set<number>()
+  private rest = new Set<number>()
+  private drawn = new Set<number>()
   private pixels = new Uint8ClampedArray(CHUNK * CHUNK * 4)
 
-  /** `cellsOf`: a square's cells as they are known; null: not at all. `put`: a square's picture (red, green, blue, alpha; by z, then x), to go at (x, z) of a part of the land. */
+  /** `cellsOf`: a square's cells as they are known; null: not at all. `put`: a square's picture (red, green, blue, alpha; by z, then x), to go at (x, z) of a part of the land. `isPictured`: whether a part's picture has come. */
   constructor(
     private cellsOf: (c: number) => Uint16Array | null,
     private linesOf: (c: number) => Line[],
     private put: (pixels: Uint8ClampedArray<ArrayBuffer>, part: number, x: number, z: number) => void,
+    private isPictured: (part: number) => boolean = () => false,
   ) {}
 
   /** All of it anew, from (x, z) outward. */
   touchAll(x: number, z: number) {
     this.trees.fill(null)
+    for (const c of this.drawn) this.touchSquare(c)
     this.touchNew(x, z)
   }
   /** What has not been read yet, from (x, z) outward. */
@@ -61,26 +66,29 @@ export class LandMap {
       const [cx, cz] = cornerOf(c)
       return Math.hypot(cx + CHUNK / 2 - x, cz + CHUNK / 2 - z)
     }
-    this.stale = new Set([...this.stale, ...this.trees.flatMap((t, c) => (t ? [] : [c]))].map((c) => [c, far(c)] as const).sort((a, b) => a[1] - b[1]).map(([c]) => c))
+    this.rest = new Set(this.trees.flatMap((t, c) => (t ? [] : [c])).map((c) => [c, far(c)] as const).sort((a, b) => a[1] - b[1]).map(([c]) => c))
   }
   /** What is at (x, z) has changed. */
   touch(x: number, z: number) {
-    this.stale.add(chunkOf(x, z))
+    this.touchSquare(chunkOf(x, z))
   }
   touchSquare(c: number) {
     this.stale.add(c)
+    // (Its neighbours are drawn with it, and they need theirs.)
+    for (const near of squaresRound(c, 2)) if (!this.trees[near]) this.stale.add(near)
   }
   /** Draws what has changed, for so long at most (ms). */
   renew(most: number) {
-    if (!this.stale.size) return
     const until = performance.now() + most
-    for (const c of this.stale) {
-      this.stale.delete(c)
-      if (!this.read(c)) continue
-      // (A square's edges and its trees' shade are its neighbours' too: it is drawn once they are all known.)
-      for (const near of squaresRound(c)) if (squaresRound(near).every((q) => this.trees[q])) this.draw(near)
-      if (performance.now() > until) return
-    }
+    for (const some of [this.stale, this.rest])
+      for (const c of some) {
+        some.delete(c)
+        if (some === this.rest && (this.trees[c] || this.isPictured(Math.floor(c / PART_SQUARES)))) continue
+        if (!this.read(c)) continue
+        // (A square's edges and its trees' shade are its neighbours' too: it is drawn once they are all known.)
+        for (const near of squaresRound(c)) if (squaresRound(near).every((q) => this.trees[q])) this.draw(near)
+        if (performance.now() > until) return
+      }
   }
 
   private at(x: number, z: number) {
@@ -157,6 +165,7 @@ export class LandMap {
             if (far > t.r - 1 && t.r > 1.5) for (let q = 0; q < 3; q++) pixels[(z * CHUNK + x) * 4 + q] *= 0.86
           }
       }
+    this.drawn.add(c)
     this.put(pixels as Uint8ClampedArray<ArrayBuffer>, part, x0 - LAND_PARTS[part][0], z0 - LAND_PARTS[part][1])
     this.version++
   }

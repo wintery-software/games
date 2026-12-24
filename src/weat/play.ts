@@ -781,7 +781,7 @@ export class Play {
       const { canvas } = this.mapSheets[part]
       if (!canvas.width) canvas.width = canvas.height = PART_SIZE
       canvas.getContext('2d')!.putImageData(new ImageData(pixels, CHUNK, CHUNK), x, z)
-    })
+    }, (part) => !!this.mapSheets[part].picture)
     if (!host) this.mapSheets.forEach((sheet, i) => {
       const picture = new Image()
       picture.onload = () => ((sheet.picture = picture), this.map.version++)

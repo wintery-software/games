@@ -13,7 +13,7 @@ import { namesAt } from '@/weat/places'
 import { placesOnMap } from '@/weat/say'
 
 /** A flat meadow, 9 deep, with `more` on it; and the map of it, as [red, green, blue] at a place. */
-function meadow(more: [x: number, y: number, z: number, cell: number][] = []) {
+function meadow(more: [x: number, y: number, z: number, cell: number][] = [], isPictured = false) {
   const built = [...more]
   const drawn = new Map<string, number[]>()
   const map = new LandMap(
@@ -29,6 +29,7 @@ function meadow(more: [x: number, y: number, z: number, cell: number][] = []) {
       const [x, z] = LAND_PARTS[part]
       for (let i = 0; i < CHUNK * CHUNK; i++) drawn.set([x + x0 + (i % CHUNK), z + z0 + Math.floor(i / CHUNK)].join(), [...pixels.slice(i * 4, i * 4 + 3)])
     },
+    () => isPictured,
   )
   map.touchAll(40, 40)
   map.renew(Infinity)
@@ -52,6 +53,17 @@ test('what is built is on it once it is told of, and what is high has an edge', 
   expect(at(42, 42)).not.toEqual(grass)
   expect(at(40, 42)[0]).toBeLessThan(at(42, 42)[0])
   expect(at(39, 42)).toEqual(grass)
+})
+
+test('over a picture of it as it was made, only what has changed is drawn, whole, with what lies round it', () => {
+  const { map, built, at, drawn } = meadow([], true)
+  expect(drawn.size).toBe(0)
+  for (let x = 200; x < 205; x++) for (let z = 200; z < 205; z++) for (const y of [9, 10, 11]) built.push([x, y, z, cellOf('brick')])
+  map.touch(202, 202)
+  map.renew(Infinity)
+  expect(drawn.size).toBe(9 * CHUNK ** 2)
+  expect(at(202, 202)).not.toEqual(at(198, 202))
+  expect(at(200, 202)[0]).toBeLessThan(at(202, 202)[0])
 })
 
 test("a tree's crown reaches over into the next square", () => {
