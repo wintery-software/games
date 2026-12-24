@@ -25,7 +25,7 @@ import { HOURS, type Term } from '@/weat/economy'
 import { fieldOf } from '@/weat/economyFields'
 import { type GearKind, newStack } from '@/weat/gear'
 import { isOpenAt } from '@/weat/hours'
-import { gearName, hoursAtDoor, placeName } from '@/weat/say'
+import { gearName, hoursAtDoor, named, placeName } from '@/weat/say'
 import { NAME_MOST } from '@/weat/shopNames'
 import { broughtTo, cashOf, goodsOf, nextTruckAt, offerFor, priceAt, type Shop, SHOPS, shopOf, truckOf, usualPriceAt, worthOf } from '@/weat/shops'
 import { dateAt, minutesAt, weekdayAt } from '@/weat/sun'
@@ -70,7 +70,7 @@ function AllShops() {
       </Part>
       <Part name="其他地点">
         <ItemGroup className="gap-0">
-          {places.map((p) => (
+          {named(places, (p) => placeName(p.id)).map((p) => (
             <Row key={p.id} name={placeName(p.id)}>
               <NameButton shop={p} />
             </Row>
@@ -87,7 +87,7 @@ function ShopCards({ shops, now, dates }: { shops: readonly AdminShop[]; now: nu
   const day = weekdayAt(now)
   return (
     <div className="grid gap-3 md:grid-cols-2 lg:gap-4">
-      {shops.map((s) => {
+      {named(shops, (s) => placeName(s.id)).map((s) => {
         const { earned } = tradeOn([s], dates)
         return (
           <button key={s.id} type="button" className="group rounded-[min(var(--radius-4xl),24px)] text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50" onClick={() => openPage(`shops/${s.id}`)}>
