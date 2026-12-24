@@ -35,7 +35,7 @@ import { type Grain, grained } from './grain'
 import { CHUNK, chunkOf, cornerOf, HEIGHT, isInside, isLand, squaresIn, type Grid } from './grid'
 import { figureOf, FOREARM_L, type Bones } from './figure'
 import type { Pose } from './falling'
-import { GEAR_KINDS, type GearKind } from './gear'
+import { GEAR, GEAR_KINDS, type GearKind } from './gear'
 import type { DropKind, HeldKind } from './net'
 import { gearModel, isGun, isLong } from './gearModel'
 import type { As } from './look'
@@ -71,6 +71,7 @@ import { SOIL_PARS, SOIL_VERTEX, SOILED } from './soil'
 import { lightOf, type SignalLight } from './signals'
 import type { ZoneId } from './zones'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
+import { lossOf } from './taxiEyes'
 import { moonlightAt, sunlightAt, wayToSun } from './sun'
 import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
 import { FIRST_WAY, Turning } from './turning'
@@ -84,6 +85,7 @@ import { printWith } from './signs'
 import type { Paper } from './range'
 import { SwingModel } from './swingModel'
 import { wreck } from './wreckModel'
+import { weaponMark } from './weaponMark'
 import { heightThatCounts } from './zoom'
 import { isShared, LOOKS, robotBody, robotGeometry, type RobotBody } from './robotModel'
 import { ROBOT_KINDS, type RobotKind } from './robots'
@@ -195,6 +197,8 @@ const BEAM_SOFT = 0.6
 const BEAM_COLOR = '#ffe6b8'
 /** That of a taxi of the machines, red as its lamps. */
 const TAXI_BEAM_COLOR = '#ff2a16'
+/** The lamps of one that finds its way no more go on and off once in so long (ms). */
+const BLINK_MS = 900
 const FIGURE_LAYER = 2
 /** The things there is something to do with, in a room or the doors out on the land, each by itself: never drawn but for its outline, and met by the pointer. */
 const THING_LAYER = 3
@@ -250,7 +254,7 @@ const LOAD_AT = new T.Vector3(0, -0.06, 0.36)
 export type PersonModel = T.Group & { userData: Figure & { grip: T.Group; /** What is carried before the chest. */ load: T.Group; held: HeldKind | null; isPlayer: boolean } }
 export type RobotModel = T.Group & { userData: RobotBody }
 /** `lamps`, lit by night; `brakes`, as it slows; `seen`: how it was last seen harmed (carModel.ts). */
-export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; /** Its windows, where one sees through them. */ glass: T.Mesh | null; /** Those of its wheels that roll. */ wheels: T.Mesh; rolling: RollingWheels; braking: BrakeLamps; /** Where it was put last, and which way: from there it rolls. */ was: { x: number; z: number; facing: number } | null; seen: string; isTaxi: boolean } }
+export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; /** Its windows, where one sees through them. */ glass: T.Mesh | null; /** Those of its wheels that roll. */ wheels: T.Mesh; rolling: RollingWheels; braking: BrakeLamps; /** Where it was put last, and which way: from there it rolls. */ was: { x: number; z: number; facing: number } | null; seen: string; isTaxi: boolean; /** A taxi that finds its way no more (taxiEyes.ts). */ isLost: boolean } }
 export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 
 /** A mesh, or points, or lines: what has a shape and a material. */
@@ -411,6 +415,7 @@ export class Stage {
   /** The guns in full, each made as a player first has it in hand (`hold`). */
   private fullGuns = new Map<HeldKind, T.BufferGeometry>()
   private gearPictures = new Map<GearKind, string>()
+  private weaponMarks = new Map<GearKind, string[]>()
   private legGeometry: T.BufferGeometry
   private bladesGeometry: T.BufferGeometry
   /** The canvas's size on the page, a small pixel's in the screen's, and small pixels to a unit. */
@@ -1177,7 +1182,7 @@ export class Stage {
     const g = new T.Group() as CarModel
     const { body, lamps, brakes, wheels } = carParts(look)
     const rolling = new RollingWheels(wheels)
-    g.userData = { body: this.mesh(body), lamps: this.mesh(lamps), brakes: this.mesh(brakes), glass: null, wheels: this.mesh(rolling.geometry), rolling, braking: new BrakeLamps(), was: null, seen: '', isTaxi: isTaxi(look) }
+    g.userData = { body: this.mesh(body), lamps: this.mesh(lamps), brakes: this.mesh(brakes), glass: null, wheels: this.mesh(rolling.geometry), rolling, braking: new BrakeLamps(), was: null, seen: '', isTaxi: isTaxi(look), isLost: false }
     g.userData.brakes.visible = false
     g.add(g.userData.body, g.userData.lamps, g.userData.brakes, g.userData.wheels)
     // (Its nose down the way it goes, whichever that is.)
@@ -1198,7 +1203,8 @@ export class Stage {
   }
   /** A car as it is, harmed so. */
   harmCar(g: CarModel, look: number, id: number, harm: CarHarm) {
-    const seen = seenHarm(harm)
+    g.userData.isLost = !harm.isWreck && !!lossOf(look, harm.eyes)
+    const seen = seenHarm(harm, look)
     if (seen === g.userData.seen) return
     g.userData.seen = seen
     const parts = harmedParts(look, id, harm)
@@ -1481,9 +1487,11 @@ export class Stage {
   private lightCars(day: number) {
     const dark = T.MathUtils.smoothstep(1 - day, 0.35, 0.8)
     const near = [...this.cars].filter((c) => c.visible && c.userData.seen !== 'wreck').sort((a, b) => a.position.distanceToSquared(this.look) - b.position.distanceToSquared(this.look))
-    for (const c of near) c.userData.lamps.visible = dark > 0
+    // (One that finds its way no more blinks them, whatever the hour.)
+    const isBlinkOn = performance.now() % BLINK_MS < BLINK_MS / 2
+    for (const c of near) c.userData.lamps.visible = c.userData.isLost ? isBlinkOn : dark > 0
     this.beams.forEach((l, i) => {
-      l.intensity = near[i] ? BEAM * dark : 0
+      l.intensity = near[i]?.userData.lamps.visible ? BEAM * dark : 0
       Object.assign(l, { distance: BEAM_REACH, angle: BEAM_RAD, penumbra: BEAM_SOFT }).color.set(near[i]?.userData.isTaxi ? TAXI_BEAM_COLOR : BEAM_COLOR)
       if (!near[i]) return
       near[i].updateMatrixWorld()
@@ -1961,6 +1969,12 @@ export class Stage {
     if (!this.gearPictures.size) this.takeGearPictures()
     return this.gearPictures.get(kind)!
   }
+  /** A weapon from its side, in squares (weaponMark.ts): made as it is first asked for. */
+  weaponMark(kind: GearKind) {
+    let rows = this.weaponMarks.get(kind)
+    if (!rows) this.weaponMarks.set(kind, (rows = weaponMark(this.gearGeometry(kind), GEAR[kind].is === 'gun')))
+    return rows
+  }
   /** Of all of it, at once: each read back from the graphics card by itself, as it is picked up, would hold up that frame. */
   private takeGearPictures() {
     if (this.gearPictures.size) return
@@ -1982,7 +1996,7 @@ export class Stage {
   taxiPicture(kind: TaxiKind, px = 72) {
     const look = taxiLook(kind)
     const car = this.car(look)
-    this.harmCar(car, look, 0, { ...unharmed(), driver: 'machine' })
+    this.harmCar(car, look, 0, { ...unharmed(look), driver: 'machine' })
     car.updateMatrixWorld(true)
     const box = new T.Box3().setFromObject(car, true)
     const size = box.getSize(new T.Vector3())

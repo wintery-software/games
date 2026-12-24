@@ -4,7 +4,7 @@
 import { globSync, readFileSync } from 'node:fs'
 import { beforeEach, expect, test } from 'vitest'
 
-import { attributeText, objectText, valueText } from '@/weat/auditText'
+import { attributeText, objectText, typeText, valueText } from '@/weat/auditText'
 import { changeHeld, heldOf } from '@/weat/changes'
 import { newStack, PACK_SLOTS, type Pack } from '@/weat/gear'
 import { type EconomyChange, economyDefault } from '@/weat/economy'
@@ -177,6 +177,7 @@ test('it is told in words', () => {
   expect([objectText('luck', 'a/节日', null), valueText('luck', 'days', '[704]'), valueText('luck', 'set', null)]).toEqual(['节日', '7月4日', '按规则'])
   expect([valueText('gun', 'lack', 0.5), valueText('market', 'level', '2026M11 312.5')]).toEqual(['50%', '2026 年 11 月：312.5'])
   expect([objectText('building', 'height/7', null), attributeText('building', 'value'), valueText('building', 'value', 12.5), valueText('building', 'value', 0)]).toEqual(['高度有误 7', '判定', '采纳，高度 12.5 m', '不采纳'])
+  expect([typeText('tip'), attributeText('past', '编辑提示文案'), attributeText('past', '编辑枪械')]).toEqual(['文本', '编辑文本', '编辑枪械'])
   expect([attributeText('new', 'thing'), objectText('new', 'x', null), valueText('new', 'thing', 3)]).toEqual(['thing', 'x', '3'])
 })
 

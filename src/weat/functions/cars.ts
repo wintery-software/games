@@ -1,14 +1,16 @@
 // Driving, and what comes of it, on the admin page.
 
-import { CAR_HEALTH, unharmed } from '../carHarm'
+import { CAR_HEALTH, crashShare, driveHealth, DRIVER_HEALTH, healthOf, isEngineAt, leaks, PANES, shotShare, sideShare, throughDoor, throughGlass, unharmed } from '../carHarm'
 import { BrakeLamps } from '../brakeLamps'
-import { AXLE } from '../cars'
+import { AXLE, isTaxi as isTaxiLook, TAXI_KINDS, taxiLook } from '../cars'
 import { HEALTH_MAX } from '../day'
 import { burnt, crashCost, crashHarm, DRIVE, filled, isShattering, leapHarm, LEAP, paceOn, powerOf, ramHarmTo, ramHarmToRobot, steerMost, weakness } from '../driving'
+import { type Gun, GUNS, type GunKind, leftAt, mostOf, PIERCE } from '../guns'
 import { DOWN, downBy } from '../traffic'
 import { ROBOT_KINDS, robotOf } from '../robots'
+import { type Eye, eyeHealth, eyesOf, TAXIS_HAVE } from '../taxiEyes'
 import { type GameFunction, HEALTH, KMH, over, share, until } from './kinds'
-import { pickOf, ROBOT_INPUT } from './words'
+import { gearWord, pickOf, ROBOT_INPUT } from './words'
 
 /** As the page moves a car: this often (s). */
 const DT = 1 / 60
@@ -32,7 +34,18 @@ function took(from: number, to: number, wheel: { gas: number; isBraking: boolean
 }
 const GO = { gas: 1, isBraking: false }
 const STOP = { gas: 0, isBraking: true }
+const GUN_KINDS = Object.keys(GUNS) as GunKind[]
+const TAXI_WORDS = TAXI_KINDS.map((k) => ({ driverless: '无人驾驶出租车', twoSeater: '双座无人驾驶出租车' })[k])
+/** (An ordinary one; one that goes by electricity; the taxis of the machines.) */
+const CAR_LOOKS = [0, 6, ...TAXI_KINDS.map(taxiLook)]
+const CAR_INPUT = pickOf('car', '车辆', ['燃油车', '电动车', ...TAXI_WORDS])
+const SIDE_WORDS = ['车头', '车尾', '左侧', '右侧']
+const PARTS = [['车身', 'body'], ['车窗', 'pane'], ['轮胎', 'tyre']] as const
 const ROLLS = { gas: 0, isBraking: false }
+const EYE_WORDS: Record<Eye['is'], string> = { radar: '车顶激光雷达', corner: '补盲雷达', camera: '摄像头' }
+
+/** One that has lost so much of its health on one side. */
+const dented = (look: number, side: number, lost: number) => ({ ...wholeCar, health: healthOf(look) * (1 - lost), dents: PANES.map((_, i) => (i === side ? lost : 0)) })
 
 export const CARS: readonly GameFunction[] = [
   {
@@ -55,7 +68,7 @@ export const CARS: readonly GameFunction[] = [
     trial: {
       inputs: [{ key: 'kmh', name: '目标车速', unit: '公里/小时', first: 60, from: 5, to: 160, step: 1 }, { key: 'health', name: '车辆完好程度', ...share, first: 1, from: 0.01, to: 1, step: 0.01 }],
       facts: ({ kmh, health }) => {
-        const power = powerOf({ ...wholeCar, health: health * CAR_HEALTH }, 1)
+        const power = powerOf({ ...wholeCar, health: health * CAR_HEALTH }, 1, 0)
         const top = DRIVE.v * power
         const canReach = kmh / KMH <= top + 1e-6
         const up = canReach ? took(0, kmh / KMH, GO, power) : null
@@ -126,12 +139,127 @@ export const CARS: readonly GameFunction[] = [
       hurtV: { name: '受损时的车速比例', ...share },
       flat: { name: '轮胎漏气时的车速比例', ...share },
     },
-    curves: [{ name: '完好程度与车速比例', isStepped: true, x: { name: '完好程度', ...share, from: 0, to: 1 }, y: { name: '车速比例', ...share }, lines: () => [{ name: '轮胎完好', of: (h) => (h ? weakness(h * CAR_HEALTH) : 0) }, { name: '轮胎漏气', of: (h) => powerOf({ ...wholeCar, health: h * CAR_HEALTH, flat: 1 }, 1) }] }],
+    curves: [{ name: '完好程度与车速比例', isStepped: true, x: { name: '完好程度', ...share, from: 0, to: 1 }, y: { name: '车速比例', ...share }, lines: () => [{ name: '轮胎完好', of: (h) => (h ? weakness(h * CAR_HEALTH) : 0) }, { name: '轮胎漏气', of: (h) => powerOf({ ...wholeCar, health: h * CAR_HEALTH, flat: 1 }, 1, 0) }] }],
     trial: {
       inputs: [{ key: 'health', name: '完好程度', ...share, first: 0.4, from: 0.01, to: 1, step: 0.01 }, pickOf('flat', '轮胎', ['完好', '漏气'])],
       facts: ({ health, flat }) => {
-        const power = powerOf({ ...wholeCar, health: health * CAR_HEALTH, flat }, 1)
+        const power = powerOf({ ...wholeCar, health: health * CAR_HEALTH, flat }, 1, 0)
         return [{ name: '车速比例', ...share, value: power }, { name: '最高车速', unit: '公里/小时', value: DRIVE.v * power * KMH }]
+      },
+    },
+  },
+  {
+    id: 'taxis',
+    name: '无人驾驶出租车',
+    group: 'cars',
+    formula: [
+      '[血量]：无人驾驶出租车 {driverless}，双座无人驾驶出租车 {twoSeater}',
+      '弱点累计承受的 [枪械伤害] 达到 {radar}（车顶激光雷达）、{corner}（四角补盲雷达）、{camera}（摄像头）时损毁',
+      '车顶激光雷达损毁：失去导航，失控行驶 {straysS} 后停止',
+      '前摄像头损毁：失去导航，反复急停 {faltersS} 后停止',
+      '四角补盲雷达损毁：无法发现该方向 {nearM} 以内的玩家',
+    ],
+    params: {
+      driverless: { name: `无人驾驶出租车${HEALTH}` },
+      twoSeater: { name: `双座无人驾驶出租车${HEALTH}` },
+      radar: { name: `车顶激光雷达${HEALTH}` },
+      corner: { name: `四角补盲雷达${HEALTH}` },
+      camera: { name: `摄像头${HEALTH}` },
+      nearM: { name: '补盲雷达的探测距离', unit: '米' },
+      straysS: { name: '失控行驶时间', unit: '秒' },
+      faltersS: { name: '反复急停时间', unit: '秒' },
+    },
+    bars: [{ name: `车辆${HEALTH}`, y: {}, of: () => [{ name: '普通汽车', value: CAR_HEALTH }, ...TAXI_KINDS.map((k, i) => ({ name: TAXI_WORDS[i], value: healthOf(taxiLook(k)) }))] }],
+    trial: {
+      inputs: [pickOf('gun', '枪械', GUN_KINDS.map(gearWord), GUN_KINDS.indexOf('ar15')), pickOf('kind', '车辆', TAXI_WORDS)],
+      facts: ({ gun, kind }) => {
+        const g: Gun = GUNS[GUN_KINDS[gun]]
+        const one = g.damage * g.pellets
+        const eyes = eyesOf(taxiLook(TAXI_KINDS[kind]))
+        const kinds = [...new Map(eyes.map((e): [Eye['is'], Eye] => [e.is, e])).values()]
+        return [
+          ...kinds.map((e) => ({ name: `损毁${EYE_WORDS[e.is]}所需发数`, unit: '发', value: Math.ceil(eyeHealth(e) / one) })),
+          { name: '失去导航后的行驶时间', unit: '秒', value: eyes[0].is === 'radar' ? TAXIS_HAVE.straysS : TAXIS_HAVE.faltersS },
+        ]
+      },
+    },
+  },
+  {
+    id: 'carShot',
+    name: '枪击车辆伤害',
+    group: 'cars',
+    formula: [
+      '[车身伤害] = [枪械伤害] × ({body} + ({pierced} − {body}) × [穿透力]) × [受击面倍数]',
+      '车窗：[车身伤害] × ({pane} + (1 − {pane}) × [穿透力])，轮胎：[车身伤害] × {tyre}，均不计 [受击面倍数]',
+      '[隔完好车窗的乘员伤害] = [枪械伤害] × ({glass} + (1 − {glass}) × [穿透力])',
+      '[穿透力] 不低于 {door} 时穿透车门：[乘员伤害] = [枪械伤害] × [穿透力]',
+    ],
+    params: {
+      body: { name: '穿透力为 0 时的车身伤害比例', ...share },
+      pierced: { name: '穿透力为 100% 时的车身伤害比例', ...share },
+      pane: { name: '命中车窗的伤害比例', ...share },
+      tyre: { name: '命中轮胎的伤害比例', ...share },
+      glass: { name: '完好车窗后的乘员伤害比例', ...share },
+      door: { name: '穿透车门所需穿透力', ...share },
+    },
+    pages: [{ id: 'functions/pierce', name: '子弹穿透力' }, { id: 'functions/carSides', name: '车辆受击面' }],
+    curves: [{ name: '穿透力与车辆伤害比例', x: { name: '穿透力', ...share, from: 0, to: 1 }, y: { name: '伤害比例', ...share }, lines: () => PARTS.map(([name, part]) => ({ name, of: (pierce) => shotShare(part, pierce) })) }],
+    trial: {
+      inputs: [pickOf('gun', '枪械', GUN_KINDS.map(gearWord), GUN_KINDS.indexOf('m82')), CAR_INPUT, pickOf('side', '受击面', SIDE_WORDS, 2), { key: 'far', name: '距离', unit: '米', first: 50, from: 0, to: 800, step: 5 }],
+      facts: ({ gun, car, side, far }) => {
+        const g: Gun = GUNS[GUN_KINDS[gun]]
+        const look = CAR_LOOKS[car]
+        const isTaxi = isTaxiLook(look)
+        const pierce = PIERCE[g.ammo]
+        const one = far > mostOf(g) ? 0 : g.damage * g.pellets * leftAt(g, far)
+        const shots = (harm: number, health: number) => (harm > 0 ? Math.ceil(health / harm) : null)
+        const all = PARTS.map(([name, part]) => ({ name, harm: one * shotShare(isTaxi && part === 'pane' ? 'body' : part, pierce) * (part === 'body' ? sideShare(look, side) : 1) }))
+        const door = isEngineAt(look, side) ? 0 : one * throughDoor(pierce)
+        return [
+          ...all.map(({ name, harm }) => ({ name: `${name}单发伤害`, value: harm })),
+          ...all.map(({ name, harm }) => ({ name: `命中${name}击毁所需发数`, unit: '发', value: shots(harm, healthOf(look)), none: '无法击毁' })),
+          ...(isTaxi ? [] : [{ name: '隔车窗击毙驾驶员所需发数', unit: '发', value: shots(one * throughGlass(true, pierce), DRIVER_HEALTH), none: '无法击毙' }, { name: '隔车身击毙驾驶员所需发数', unit: '发', value: shots(door, DRIVER_HEALTH), none: '无法穿透' }]),
+        ]
+      },
+    },
+  },
+  {
+    id: 'carSides',
+    name: '车辆受击面',
+    group: 'cars',
+    formula: [
+      '[车辆损伤] = [伤害] × [受击面倍数]',
+      '燃油车：车头 {engineFront}，车尾 {engineBack}，两侧 {engineSide}',
+      '电动车与无人驾驶出租车：车头 {electricFront}，车尾 {electricBack}，两侧 {electricSide}',
+      '[动力完好程度] = min([完好程度], 1 − {drive} × [动力所在面的损伤])，发动机位于车头，电动机位于车尾',
+      '[燃油或电量损失] = {store} × [储能所在面的损伤]，油箱位于车尾，电池面向两侧',
+      '侧面碰撞：[乘员伤害] × {people}',
+    ],
+    params: {
+      engineFront: { name: '燃油车车头损伤倍数', unit: '倍' },
+      engineBack: { name: '燃油车车尾损伤倍数', unit: '倍' },
+      engineSide: { name: '燃油车侧面损伤倍数', unit: '倍' },
+      electricFront: { name: '电动车车头损伤倍数', unit: '倍' },
+      electricBack: { name: '电动车车尾损伤倍数', unit: '倍' },
+      electricSide: { name: '电动车侧面损伤倍数', unit: '倍' },
+      drive: { name: '动力受损倍数', unit: '倍' },
+      store: { name: '燃油或电量损失倍数', unit: '倍' },
+      people: { name: '侧面碰撞的乘员伤害倍数', unit: '倍' },
+    },
+    curves: ([['燃油车', 0], ['电动车', 6]] as const).map(([name, look]) => ({ name: `${name}受击面损伤与车速比例`, isStepped: true, x: { name: '该面损伤', ...share, from: 0, to: 0.95 }, y: { name: '车速比例', ...share }, lines: () => SIDE_WORDS.slice(0, 3).map((side, i) => ({ name: i === 2 ? '两侧' : side, of: (lost) => powerOf(dented(look, i, lost), 1, look) })) })),
+    trial: {
+      inputs: [CAR_INPUT, pickOf('side', '受击面', SIDE_WORDS), speedInput(60)],
+      facts: ({ car, side, kmh }) => {
+        const look = CAR_LOOKS[car]
+        const lost = Math.min(1, (crashCost(kmh / KMH) * sideShare(look, side)) / healthOf(look))
+        const harm = dented(look, side, lost)
+        return [
+          { name: '碰撞损伤占完好程度的比例', ...share, value: lost },
+          { name: '动力完好程度', ...share, value: driveHealth(look, harm) / healthOf(look) },
+          { name: '碰撞后的最高车速比例', ...share, value: powerOf(harm, 1, look) },
+          { name: car ? '电量损失' : '燃油损失', ...share, value: Math.min(1, leaks(look, side, lost)) },
+          { name: '乘员伤害', value: crashHarm(kmh / KMH) * crashShare(side) },
+        ]
       },
     },
   },
@@ -139,7 +267,7 @@ export const CARS: readonly GameFunction[] = [
     id: 'crash',
     name: '碰撞伤害',
     group: 'cars',
-    formula: ['[车速] 低于 {from} 时无损伤', '[车辆损伤] = {each} × max(0, [车速] − {off})²', '[车速] 高于 {shatterV} 时车窗破碎，[乘员伤害] = max(0, [车速] − {harmOff}) × {harm}'],
+    formula: ['[车速] 低于 {from} 时无损伤', '[车辆损伤] = {each} × max(0, [车速] − {off})² × [受击面倍数]', '[车速] 高于 {shatterV} 时车窗破碎，[乘员伤害] = max(0, [车速] − {harmOff}) × {harm}'],
     params: {
       from: { name: '造成损伤的最低车速', unit: '米/秒' },
       off: { name: '车辆损伤的车速扣减', unit: '米/秒' },

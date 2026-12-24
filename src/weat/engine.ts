@@ -15,13 +15,16 @@ export type EngineKind = {
   /** How fast it goes in each gear before the next (m/s); in the last, never so fast. */
   gears: readonly number[]
 }
-const loops = (make: Make, idle: number, run: number) => ({ idle: { file: `vehicles/engine-${make}-idle-loop`, hz: idle }, run: { file: `vehicles/engine-${make}-run-loop`, hz: run } })
-export const ENGINES: Record<Make, EngineKind> = {
-  japanese: { ...loops('japanese', 28, 84), idleHz: 27, shiftHz: 112, gears: [4.6, 8.4, 12.6, 19] },
-  korean: { ...loops('korean', 37, 98), idleHz: 34, shiftHz: 116, gears: [5, 9, 13.6, 20] },
-  german: { ...loops('german', 50, 95), idleHz: 44, shiftHz: 128, gears: [5.4, 9.8, 14.4, 20] },
+const loops = (of: string, idle: number, run: number) => ({ idle: { file: `vehicles/${of}-idle-loop`, hz: idle }, run: { file: `vehicles/${of}-run-loop`, hz: run } })
+/** A car's by its make (cars.ts `makeOf`), and a motorcycle's. */
+export const ENGINES: Record<Make | 'motorcycle', EngineKind> = {
+  japanese: { ...loops('engine-japanese', 28, 84), idleHz: 27, shiftHz: 112, gears: [4.6, 8.4, 12.6, 19] },
+  korean: { ...loops('engine-korean', 37, 98), idleHz: 34, shiftHz: 116, gears: [5, 9, 13.6, 20] },
+  german: { ...loops('engine-german', 50, 95), idleHz: 44, shiftHz: 128, gears: [5.4, 9.8, 14.4, 20] },
   // (Large and unhurried: few gears, and early into the next.)
-  american: { ...loops('american', 48, 95), idleHz: 43, shiftHz: 104, gears: [6.4, 11.8, 20] },
+  american: { ...loops('engine-american', 48, 95), idleHz: 43, shiftHz: 104, gears: [6.4, 11.8, 20] },
+  // (Two cylinders, that turn high before each of its six gears: of these a street takes four.)
+  motorcycle: { ...loops('motorcycle', 22, 80), idleHz: 25, shiftHz: 112, gears: [6.5, 11, 16, 23] },
 }
 
 /** Into a lower gear only this much slower than it went into the higher one, so that it does not go to and fro between two. */
