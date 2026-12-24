@@ -92,8 +92,13 @@ export function issuesOf(events: readonly PerformanceEvent[], met: readonly Met[
   for (const { id, side, place, text, stack, n, firstAt, lastAt } of met) added(all, { id, kind: 'error', side, place, text: redacted(text, names), stack, n, lostMs: 0, mostMs: 0, took: [], firstAt, lastAt })
   return [...all.values()].toSorted((a, b) => badness(b) - badness(a))
 }
+/** What the server says of another's service that did not answer (the weather's), which no code of ours can mend. */
+const NOT_ANSWERED = /Network connection (failed|lost)|failed to lookup address|no answer to use/
 /** Whether the code to blame can be looked for at all; else why not, in words. */
-export const cannotRepair = ({ kind, place }: Issue) => (kind === 'stall' && place === 'unknown' ? '耗时不在已测量的环节内，无法定位代码' : null)
+export function cannotRepair({ kind, side, place, text }: Issue) {
+  if (kind === 'stall') return place === 'unknown' ? '耗时不在已测量的环节内，无法定位代码' : null
+  return side === 'server' && NOT_ANSWERED.test(text) ? '外部服务或网络未应答，并非代码错误' : null
+}
 
 export const STALL_NAMES: Record<StallOf, string> = { start: '世界启动', world: '世界运算', save: '存档', send: '发送', hear: '消息处理', land: '地图载入', unknown: '未归因' }
 /** What an issue is called, on the page and in the audit log. */

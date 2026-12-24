@@ -8,6 +8,13 @@ import { cannotRepair, duringStart, issueName, issuesOf, type Met, nightAfter, n
 const none = { world: 0, save: 0, send: 0, hear: 0, land: 0 }
 const stall = (at: number, ms: number, took: object | null = {}): PerformanceEvent => ({ at, kind: 'stall', ms, took: took && { ...none, ...took } })
 
+test('what another service did not answer is no fault of the code, unless a page says so', () => {
+  const [weather] = issuesOf([{ at: 1, kind: 'error', where: 'weather', text: 'Error: Network connection failed: failed to lookup address information' }], [])
+  expect(cannotRepair(weather)).toContain('外部服务')
+  expect(cannotRepair({ ...weather, side: 'browser' })).toBeNull()
+  expect(cannotRepair({ ...weather, text: 'TypeError: a is null' })).toBeNull()
+})
+
 test('a stall is laid to what took most of it, or to nothing', () => {
   expect(stallOf({ ms: 700, took: { ...none, world: 607, send: 40 } })).toBe('world')
   expect(stallOf({ ms: 900, took: { ...none, land: 800 } })).toBe('land')

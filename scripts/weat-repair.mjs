@@ -63,6 +63,8 @@ async function ask(path, body = {}) {
 
 const [NODE_ROOT, CLAUDE_FILE] = [dirname(dirname(realpathSync(process.execPath))), realpathSync(CLAUDE)]
 const [AT, NODE] = ['/work', '/opt/node/bin/node']
+/** (Bubblewrap turns away one that has rights beyond a user's, as FULL_TEST may give in its own network: they are dropped first.) */
+const BOX = ['/usr/bin/setpriv', '--ambient-caps=-all', '--inh-caps=-all', '/usr/bin/bwrap']
 /** The arguments of bwrap for a command in the box; `binds`: [here, there] it may write in; `isOnline`: it has the network. */
 function boxed(root, binds, isOnline) {
   for (const d of ['node_modules', '.astro']) mkdirSync(join(root, d), { recursive: true })
@@ -87,26 +89,28 @@ function boxed(root, binds, isOnline) {
 /** What the types say against it; null: nothing. */
 function typesOf(root) {
   const box = boxed(root, [], false)
-  must('准备类型检查', run('bash', [LIGHT, 'bwrap', ...box, NODE, 'node_modules/astro/bin/astro.mjs', 'sync'], { cwd: root, mostMs: 60 * MINUTE_MS }))
+  must('准备类型检查', run('bash', [LIGHT, ...BOX, ...box, NODE, 'node_modules/astro/bin/astro.mjs', 'sync'], { cwd: root, mostMs: 60 * MINUTE_MS }))
   for (const project of ['.', 'worker']) {
-    const r = run('bash', [LIGHT, 'bwrap', ...box, NODE, 'node_modules/typescript/bin/tsc', '--noEmit', '-p', project], { cwd: root, mostMs: 60 * MINUTE_MS })
+    const r = run('bash', [LIGHT, ...BOX, ...box, NODE, 'node_modules/typescript/bin/tsc', '--noEmit', '-p', project], { cwd: root, mostMs: 60 * MINUTE_MS })
     if (!r.isGood) return r.all.slice(0, 6000) || '类型检查未完成'
   }
   return null
 }
 /** What the tests came to: how many passed, and of each that failed, what it said. `only`: these files. */
-function testsOf(root, only = []) {
+function testsOf(root, only = [], isAgain = false) {
   const out = `${root}-tests`
   rmSync(out, { recursive: true, force: true })
   mkdirSync(join(out, 'bin'), { recursive: true })
   mkdirSync(join(out, 'told'))
   // (FULL_TEST runs `npx vitest run …`: here in the box.)
   const quoted = [...boxed(root, [[join(out, 'told'), '/told']], false), NODE, 'node_modules/vitest/vitest.mjs'].map((a) => `'${a.replaceAll("'", `'\\''`)}'`).join(' ')
-  writeFileSync(join(out, 'bin/npx'), `#!/bin/sh\nshift\nexec bwrap ${quoted} "$@"\n`, { mode: 0o755 })
+  writeFileSync(join(out, 'bin/npx'), `#!/bin/sh\nshift\nexec ${BOX.join(' ')} ${quoted} "$@"\n`, { mode: 0o755 })
   const r = run('bash', [FULL_TEST, ...only, '--reporter=json', '--outputFile=/told/tests.json'], { cwd: root, mostMs: 180 * MINUTE_MS, env: { ...ENV, PATH: `${join(out, 'bin')}:${ENV.PATH}` } })
   const file = join(out, 'told/tests.json')
   const told = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null
   rmSync(out, { recursive: true, force: true })
+  // (Given up for want of memory, perhaps.)
+  if (!told && !isAgain) return testsOf(root, only, true)
   if (!told) throw new Failed(`测试未完成：${r.all.slice(-1200)}`)
   const failed = new Map()
   let passed = 0
@@ -136,11 +140,10 @@ function failingAt(live) {
     removeWorktree(root)
   }
 }
-/** Both, and what to tell of what does not hold (null: it all does). */
-function check(root, live) {
+/** Both, and what to tell of what does not hold (null: it all does). `known`: what fails without it. */
+function check(root, known) {
   const types = typesOf(root)
   if (types) return { checks: { isTyped: false, passed: 0, failed: 0, broken: [] }, wrong: `类型检查未通过：\n${types}` }
-  const known = failingAt(live)
   const { passed, failed } = testsOf(root)
   let broken = [...failed.keys()].filter((t) => !known.includes(t))
   if (broken.length) {
@@ -191,9 +194,11 @@ const ANSWER = {
 }
 /** One round of it. `spent`: what this conversation has cost so far, which its own count goes on from. */
 function claude(root, home, prompt, input, usdMost, session) {
+  const [program, ...drops] = BOX
   const r = run(
-    '/usr/bin/bwrap',
+    program,
     [
+      ...drops,
       // (The key is told by the environment, which has nothing else: what is on a command's line, any program may read.)
       ...boxed(root, [[home, '/home/box']], true).filter((a) => a !== '--clearenv'), '/opt/claude',
       '-p', prompt, ...(session ? ['--resume', session] : []), '--model', MODEL, '--effort', 'high', '--restricted', '--strict-mcp-config', '--output-format', 'json', '--json-schema', JSON.stringify(ANSWER),
@@ -216,6 +221,8 @@ function repair({ id, issue }, usdMost, spent) {
   clear()
   try {
     const live = liveNow()
+    // (First how it is without a change: where that cannot be told, nothing is spent.)
+    const known = failingAt(live)
     must('准备工作目录', git(['worktree', 'add', '-q', '--detach', root, live]))
     mkdirSync(home, { recursive: true })
     const input = JSON.stringify({ kind: issue.kind, side: issue.side, place: issue.place, startLookingAt: issue.kind === 'stall' ? WHERE[issue.place] : undefined, text: issue.text, stack: issue.stack.split('\n').filter(Boolean).map((f) => inSource(f, MAPS)), times: issue.n, lostMs: Math.round(issue.lostMs), longestMs: Math.round(issue.mostMs), lastFew: issue.took, commit: live }, null, 1)
@@ -234,7 +241,7 @@ function repair({ id, issue }, usdMost, spent) {
       if (!files.length) return { state: 'unfixed', cause: about.cause, told: '未作任何修改' }
       const others = files.filter((f) => !isOpen(f) || (existsSync(join(root, f)) && !lstatSync(join(root, f)).isFile()))
       if (others.length || files.length > FILES_MOST) throw new Failed(others.length ? `修改超出允许范围：${others.join('、')}` : `修改文件过多：${files.length} 个`)
-      const { checks, wrong } = check(root, live)
+      const { checks, wrong } = check(root, known)
       must('提交', git(['add', '-A', '--', ...files], root))
       const diff = must('提交', git(['diff', '--cached', '--no-ext-diff'], root))
       if (diff.length > DIFF_MOST) throw new Failed('修改内容过多')
