@@ -36,7 +36,7 @@ import { besideOf, sideOf, turnRound, type Side } from './filling'
 import { muzzleOf } from './gunModel'
 import { setEconomy } from './economy'
 import { isOpenAt } from './hours'
-import { setShopNames } from './shopNames'
+import { givenName, setShopNames } from './shopNames'
 import { setGunEdits } from './gunEdits'
 import type { Gun, GunKind } from './guns'
 import { changeOf, CLIP_OUT_S, Ears, fillingOf, groundAt, stuffOf, type Around, type Sound } from './hear'
@@ -508,7 +508,7 @@ export class Play {
   private lit: Fixture | null = null
   private litName: HTMLElement | null = null
   /** Which shops are shut, as their doors are lit; and when that was last looked at (the earth's ms). */
-  private shutNow = ''
+  private doorsNow = ''
   private shopsAt = 0
   private litKey: HTMLElement | null = null
   private menu: Fixture | null = null
@@ -1634,13 +1634,14 @@ export class Play {
   /** The lit ways in, as they are now: one into a shop that is shut is dark. */
   private lightDoors() {
     this.stage.setEntrances(this.doors, (d) => !isOpenAt(d.place, this.earthNow))
-    this.shutNow = this.shutShops()
+    this.doorsNow = this.doorsAre()
   }
-  private shutShops = () => SHOPS.filter((s) => !isOpenAt(s.id, this.earthNow)).map((s) => s.id).join()
+  /** What the shops' doors and signs are drawn by: whether each is open, and the name it was given. */
+  private doorsAre = () => JSON.stringify(SHOPS.map((s) => [isOpenAt(s.id, this.earthNow), givenName(s.id)]))
   /** Shops open and shut by the clock, or as they are told to; what their doors say of it is said anew. */
   private turnShops() {
     this.shopsAt = this.earthNow
-    if (this.land && this.shutNow !== this.shutShops()) this.lightDoors()
+    if (this.land && this.doorsNow !== this.doorsAre()) this.lightDoors()
     const { lit } = this
     if (lit?.does !== 'enter') return
     this.setLit(null)

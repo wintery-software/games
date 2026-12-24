@@ -15,6 +15,7 @@ import { BADGE_PX, LINE_PX, type MapNames, NAME_PX, namesOn, type Over } from '@
 import type { Play, RoomNow } from '@/weat/play'
 import { holdPointer } from '@/weat/pointers'
 import { placesOnMap } from '@/weat/say'
+import { shopNamesAt } from '@/weat/shopNames'
 import { DRAG_RAD } from '@/weat/turning'
 import { isHard } from '@/weat/zones'
 
@@ -68,7 +69,7 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
     const el = canvas.current!
     const g = el.getContext('2d')!
     let [w, h, raf, last, was] = [0, 0, 0, performance.now(), '']
-    let [landmarks, flat, laid] = [placesOnMap(play.flat), play.flat, '']
+    let [landmarks, flat, named, laid] = [placesOnMap(play.flat), play.flat, shopNamesAt(), '']
     const font = `600 ${NAME_PX}px ${getComputedStyle(document.body).fontFamily}`
     const widths = new Map<string, number>()
     const widthOf = (text: string) => {
@@ -93,7 +94,7 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
       if (!view) return
       const { room } = view
       const zombies = room ? room.zombies : play.zombiesNear(ZOMBIES_R)
-      const is = (room ? [room.slot, room.me.x.toFixed(2), room.me.z.toFixed(2), room.me.facing.toFixed(2)].join() : '') + [view.x, view.z, view.scale, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + `${play.flat},${play.fellAt?.x},${play.fellAt?.z},${play.mark?.x},${play.mark?.z},${play.routeIs},${play.level},${JSON.stringify(play.rises)}` + zombies.map((z) => [z.x.toFixed(1), z.z.toFixed(1)].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
+      const is = (room ? [room.slot, room.me.x.toFixed(2), room.me.z.toFixed(2), room.me.facing.toFixed(2)].join() : '') + [view.x, view.z, view.scale, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + `${play.flat},${shopNamesAt()},${play.fellAt?.x},${play.fellAt?.z},${play.mark?.x},${play.mark?.z},${play.routeIs},${play.level},${JSON.stringify(play.rises)}` + zombies.map((z) => [z.x.toFixed(1), z.z.toFixed(1)].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
       if (is === was) return
       was = is
       const isSmall = !names && !view.isWhole
@@ -101,7 +102,7 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
       if (el.width !== Math.round(w * dpr)) el.width = Math.round(w * dpr)
       if (el.height !== Math.round(h * dpr)) el.height = Math.round(h * dpr)
       if (room) return drawRoom(g, room, view.turn, w)
-      if (play.flat !== flat) [landmarks, flat, laid] = [placesOnMap(play.flat), play.flat, '']
+      if (play.flat !== flat || shopNamesAt() !== named) [landmarks, flat, named, laid] = [placesOnMap(play.flat), play.flat, shopNamesAt(), '']
       if (isSmall) return drawSmall(g, play, view, me, w, landmarks, zombies)
       if (names) {
         // What lies over the names, to a few pixels: they are laid out anew only once it has gone so far.
