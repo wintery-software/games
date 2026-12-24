@@ -63,6 +63,7 @@ const SHOTS: Record<GunKind, readonly [gain: number, heard: number]> = { rimfire
 export const WAYS: Record<Sound, SoundWay> = {
   ...of('guns', {
     ...each('gun', Object.keys(SHOTS) as GunKind[], (g) => ({ file: `guns/${dashed(g)}-shot`, gain: SHOTS[g][0], heard: SHOTS[g][1], stray: 0.009, rank: MUST, apartMs: GUN_APART_MS })),
+    'sentry-shot': { file: 'robots/sentry-shot', gain: 0.55, heard: 90, stray: 0.009, rank: MUST, apartMs: GUN_APART_MS },
     'gun-empty': { file: 'guns/dry-fire', gain: 0.24, heard: 6, rank: MUST },
     fuse: { file: 'explosions/bomb-fuse', gain: 0.1, heard: 16, rank: MUST },
     blast: { file: 'explosions/explosion', gain: 0.75, heard: 45, rank: MUST },
@@ -133,16 +134,15 @@ export const WAYS: Record<Sound, SoundWay> = {
     'robot-alert': { file: 'robots/alert', gain: 0.28, heard: 20, rank: MUST },
     // (Each kind but the one like a man has beeps of its own.)
     ...each('alert', ['hound', 'courier', 'patrol', 'riot', 'demolisher', 'charger'], (kind) => ({ file: `robots/alert-${kind}`, gain: 0.22, heard: 20, rank: MUST, isBright: true })),
-    // (The wall's guns have a siren till there is a file of their own, robots/alert-sentry.)
-    'alert-sentry': { file: 'robots/patrol-siren', gain: 0.24, heard: 40, rank: MUST },
+    // (The guns on the wall round the land: heard from about as far as they fire.)
+    'alert-sentry': { file: 'robots/alert-sentry', gain: 0.28, heard: 50, rank: MUST, isBright: true },
     'robot-attack': { file: 'robots/attack', gain: 0.28, heard: 14, rank: MUST },
     'robot-hurt': { file: 'robots/hurt', gain: 0.24, heard: 16 },
     'robot-death': { file: 'robots/death', gain: 0.4, heard: 22 },
     'robot-step': { file: 'robots/step', gain: 0.09, heard: 14, rank: BESIDES },
     'robot-heavy-step': { file: 'robots/heavy-step', gain: 0.16, heard: 20, rank: BESIDES },
-    // (Once, in the opening: in the world these two go on, ROWS.)
+    // (Once, in the opening: in the world a hound's feet go on, ROWS.)
     'robot-run': { file: 'robots/hound-run', gain: 0.24, heard: 20 },
-    'robot-siren': { file: 'robots/patrol-siren', gain: 0.42, heard: 50, rank: MUST },
     'siren-stop': { file: 'robots/siren-stop', gain: 0.46, heard: 40, rank: MUST },
     'robot-spray': { file: 'robots/sprayer-spray', gain: 0.3, heard: 20 },
     'drone-alert': { file: 'robots/drone-alert', gain: 0.22, heard: 24, rank: MUST, isBright: true },
@@ -225,7 +225,7 @@ export const WAYS: Record<Sound, SoundWay> = {
 
 /** What goes on, louder and quieter: round the player, and the tyres of each car near. */
 export type Looping = Exclude<keyof Around, 'from'> | keyof Tyres
-type Loop = { file: string; gain: number; turnS: number }
+type Loop = { file: string; gain: number; turnS: number; isBright?: boolean }
 const looping = <K extends string>(kind: SoundKind, all: Record<K, Loop>) => Object.fromEntries(Object.entries<Loop>(all).map(([name, loop]) => [name, { ...loop, kind }])) as Record<K, Loop & { kind: SoundKind }>
 /** What goes round: its recording, how loud at its most, and how long it takes to turn (s). (Where it goes round is found in it: take.ts.) */
 export const LOOPS: Record<Looping, Loop & { kind: SoundKind }> = {
@@ -236,7 +236,7 @@ export const LOOPS: Record<Looping, Loop & { kind: SoundKind }> = {
     shower: { file: 'buildings/shower-loop', gain: 0.2, turnS: 0.25 },
     lift: { file: 'buildings/elevator-ride-loop', gain: 0.3, turnS: 0.12 },
     fire: { file: 'ambience/fire-loop', gain: 0.24, turnS: 0.5 },
-    servers: { file: 'opening/server-hall-loop', gain: 0.11, turnS: 0.6 },
+    servers: { file: 'opening/server-hall-loop', gain: 0.085, turnS: 0.6, isBright: true },
     march: { file: 'opening/machine-march-loop', gain: 0.16, turnS: 0.6 },
     computers: { file: 'opening/cellar-loop', gain: 0.1, turnS: 0.6 },
   }),
@@ -249,7 +249,7 @@ export const LOOPS: Record<Looping, Loop & { kind: SoundKind }> = {
     rollRough: { file: 'vehicles/roll-rough-loop', gain: 0.16, turnS: 0.15 },
     skid: { file: 'vehicles/skid-road-loop', gain: 0.26, turnS: 0.06 },
     skidRough: { file: 'vehicles/skid-rough-loop', gain: 0.28, turnS: 0.06 },
-    freewheel: { file: 'vehicles/bicycle-freewheel-loop', gain: 0.09, turnS: 0.06 },
+    freewheel: { file: 'vehicles/bicycle-freewheel-loop', gain: 0.075, turnS: 0.06, isBright: true },
   }),
 }
 /**

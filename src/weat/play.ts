@@ -36,7 +36,7 @@ import { EFFECT_KINDS, effectOf, isProof, type EffectKind, withWire } from './ef
 import { type Driven as DrivenHere, Footing, type Stood } from './footing'
 import { stepOn } from './gait'
 import { AIM_TURN, swingingOf, SWING_SIDE } from './motion'
-import { lengthOf, voiceOf, type Mood } from './mutter'
+import { isWomans, lengthOf, voiceOf, type Mood } from './mutter'
 import { isInBase } from './allianceBase'
 import { isStaff, isTied } from './staffModel'
 import { Navigation, type Leading, type Word } from './navigation'
@@ -56,7 +56,7 @@ import { mostAside, type Gun, GUNS } from './guns'
 import { CUES, heardAt, LEAVE_S, OPENING_SOUNDS, tracksAt } from './opening'
 import { OpeningScene } from './openingScene'
 import { dropSound, holdSound, isHeavyBlow, restSound, shownSound, storeSound, wearSound } from './doneSounds'
-import { ASIDES, Ears, groundAt, SILENT, stuffOf, type Around, type Sound } from './hear'
+import { asideCut, ASIDES, Ears, groundAt, SILENT, stuffOf, type Around, type Sound } from './hear'
 import type { Ear, Place } from './mixer'
 import { actLong, nextPickup, type CarHeard, type How, type Muttered, type RowHeard } from './sound'
 import { ROLL_V, STILL as QUIET, TYRES_FAR, tyresOf } from './tyres'
@@ -269,8 +269,8 @@ const ON_CAR_R = 2.7
 /** The wall round the land is told of so far before its guns fire (m); again, once they have been away from it for so long (s). */
 const CORDON_SAID_M = 14
 const CORDON_SAID_AGAIN_S = 60
-/** The guns on the wall round the land sound, and their bullets fly, as this one's. */
-const SENTRY_SOUND = 'ak47'
+/** The bullets of the guns on the wall round the land fly as this one's. */
+const SENTRY_FLIES = 'ak47'
 /** It stops and backs with a sound of its own that goes on for so long (ms): not begun again before. */
 const BACKED_MS = 1800
 /** A gun's step is told to be heard so much before its time (s): two frames of a screen that draws sixty a second. */
@@ -2034,7 +2034,9 @@ export class Play {
     this.talking = id
     const at = this.players.get(id) ?? this.midThing(this.room.slot, thing)
     this.mutter(id, at, 'grumbles', text, true)
-    if (Math.random() < ASIDE_SHARE) this.sound(`npc-${ASIDES[Math.floor(Math.random() * ASIDES.length)]}`, at.x, at.y, at.z, undefined, id, undefined, ASIDE_IN_S)
+    if (Math.random() >= ASIDE_SHARE) return
+    const aside = ASIDES[Math.floor(Math.random() * ASIDES.length)]
+    this.sound(`npc-${aside}`, at.x, at.y, at.z, undefined, id, undefined, ASIDE_IN_S, asideCut(aside, isWomans(this.voiceOf(id))))
   }
   /** Their pictures at a window (bust.ts). */
   bustOf(server: Server) {
@@ -2042,10 +2044,11 @@ export class Play {
     return this.bust.images
   }
   private bust: { id: string; images: ImageData[] } | null = null
+  private voiceOf = (who: string) => voiceOf(who, isStaff(who) && isTied(who))
   private mutter(who: string, { x, y, z }: Place, mood: Mood, text: string | undefined, isToMe: boolean) {
     const { me, room } = this
     if (!me || !room || !this.isIn || this.isCatchingUp || this.opening) return
-    this.hears.mutter(who, { voice: voiceOf(who, isStaff(who) && isTied(who)), mood, n: lengthOf(mood, text), at: { x, y, z }, isToMe, zone: roomZoneAt(room.plan, room.slot, { x, z }) })
+    this.hears.mutter(who, { voice: this.voiceOf(who), mood, n: lengthOf(mood, text), at: { x, y, z }, isToMe, zone: roomZoneAt(room.plan, room.slot, { x, z }) })
   }
   /** Which thing is lit and named: the one whose menu is open, or they are on their way to, or point at; else the one at hand. */
   private light() {
@@ -3157,8 +3160,8 @@ export class Play {
   }
 
   /** One is heard from there. `who`: whose it is, where two of a kind at once are two; `of`: what makes it, if it goes along with that; `inS`: only so soon. */
-  private sound(name: Sound, x: number, y: number, z: number, k?: number, who?: string, of?: Place, inS?: number) {
-    if (this.me && this.isIn && !this.lift && !this.opening && !this.isCatchingUp) this.hears.sound(name, { x, y, z }, { k, who, of, inS, zone: this.room && roomZoneAt(this.room.plan, this.room.slot, { x, z }) })
+  private sound(name: Sound, x: number, y: number, z: number, k?: number, who?: string, of?: Place, inS?: number, cut?: number) {
+    if (this.me && this.isIn && !this.lift && !this.opening && !this.isCatchingUp) this.hears.sound(name, { x, y, z }, { k, who, of, inS, cut, zone: this.room && roomZoneAt(this.room.plan, this.room.slot, { x, z }) })
   }
 
   /** The same, where the player is. */
@@ -4168,8 +4171,8 @@ export class Play {
     z.tf = way
     z.blowS = Math.max(z.blowS, 0.8)
     z.model.userData.motion.blow('shot', 0)
-    this.effects.shot([from.x, from.y, from.z], [to], GUNS[SENTRY_SOUND].muzzleV)
-    this.sound(`gun-${SENTRY_SOUND}`, from.x, from.y, from.z, 1, `${id}`)
+    this.effects.shot([from.x, from.y, from.z], [to], GUNS[SENTRY_FLIES].muzzleV)
+    this.sound('sentry-shot', from.x, from.y, from.z, 1, `${id}`)
     this.bullets({ id: `${id}`, ends: [to] }, from, false)
   }
   /** How the ground is now: how much of it is white, and how hard it rains. */
