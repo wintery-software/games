@@ -10,7 +10,7 @@ import { isLyingSeen, LIES_MS } from '@/weat/lying'
 import type { FromWorld, News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import { STAMINA_MAX } from '@/weat/stamina'
-import { dropOf, nextKind, ROBOT_KINDS, robotOf } from '@/weat/robots'
+import { dropsOf, nextKind, ROBOT_KINDS, robotOf } from '@/weat/robots'
 import { VILLAGE } from './weatVillage'
 
 let sandbox: Sandbox
@@ -540,8 +540,17 @@ describe('the kinds', () => {
     expect([...seen].sort()).toEqual([...ROBOT_KINDS].sort())
     expect(new Set(Array.from({ length: 300 }, () => nextKind(0, false, rnd))).has('demolisher')).toBe(false)
     for (const k of ROBOT_KINDS) for (let i = 0; i < 100; i++) {
-      const d = dropOf(k, NOON, rnd)
-      if (d) expect(gearOf(d.kind)).toBeTruthy()
+      for (const d of dropsOf(k, NOON, rnd)) expect(gearOf(d.kind)).toBeTruthy()
     }
+  })
+  test('leave, all of them together, about one thing to eat or drink in five, and medicine in ten', () => {
+    const rnd = seeded(4)
+    const left = Array.from({ length: 20000 }, () => dropsOf(nextKind(1200, false, rnd), NOON, rnd)).flat()
+    const share = (...is: string[]) => left.filter((d) => is.includes(gearOf(d.kind).is)).reduce((n, d) => n + d.n, 0) / 20000
+    expect(share('food')).toBeGreaterThan(0.17)
+    expect(share('food')).toBeLessThan(0.25)
+    expect(share('medicine')).toBeGreaterThan(0.09)
+    expect(share('medicine')).toBeLessThan(0.17)
+    expect(share('material')).toBeLessThan(0.7)
   })
 })

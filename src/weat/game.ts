@@ -72,7 +72,7 @@ import { CHEST_H, fallHarm, floorAt, isInWire, isWetAt, PLAYER_H, PLAYER_R, RUN_
 import { type Team, Teams } from './teams'
 import { hasWayOut, isShutIn, openNear, type Ways } from './wayOut'
 import { FAIR, type Weather } from './weather'
-import { COUNTS_FROM, dropOf, shareOf, robotOf } from './robots'
+import { COUNTS_FROM, dropsOf, shareOf, robotOf } from './robots'
 import { levelIn, zoneAt, type ZoneId, ZoneRises, type ZonesKept } from './zones'
 
 export const BOMBS_MAX = 6
@@ -1622,8 +1622,7 @@ export class World {
       this.errandNew(p, afterKill(p, p.inside?.out ?? p))
       this.met(p, [`robot:${z.kind}`])
     }
-    const stack = dropOf(z.kind, this.now(), this.rnd, z.level)
-    if (stack) this.lay(stack, z.x, z.y, z.z)
+    for (const [i, stack] of dropsOf(z.kind, this.now(), this.rnd, z.level).entries()) this.lay(stack, z.x + (i % 2) * 0.35, z.y, z.z + (i > 1 ? 0.35 : 0))
   }
   private give(p: Here, effect: EffectKind, s: number) {
     if (p.isSafe || p.isDown || isProof(p.effects) || isGuarded(p)) return
