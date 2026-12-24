@@ -36,7 +36,7 @@ export function useGearPictures() {
 
 const goodName = (kind: GearKind) => gearName(kind) + (boxOf(kind) > 1 ? ` ×${boxOf(kind)}` : '')
 export const Good = ({ kind, picture, note }: { kind: GearKind; picture?: string; note?: ReactNode }) => (
-  <div className="flex min-w-0 items-center gap-2.5">
+  <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
     <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">{picture && <img src={picture} alt="" draggable={false} className="size-8" />}</span>
     <span className="flex min-w-0 flex-col whitespace-normal">
       <span className="leading-5 break-words">{goodName(kind)}</span>
@@ -131,14 +131,14 @@ export function ShopGoods({ shop, live }: { shop: Shop; live: AdminShop }) {
     <Part name="商品">
       {filters}
       {goods.length ? (
-        <Table>
+        <Table className="max-sm:[&_:is(td,th)]:px-1">
           <TableHeader>
             <TableRow>
-              <TableHead className="pl-0">名称</TableHead>
+              <TableHead className="pl-0!">名称</TableHead>
               <TableHead className="text-right">售价</TableHead>
               <TableHead className="text-right">库存</TableHead>
               <TableHead className="text-right max-md:hidden">今日售出</TableHead>
-              <TableHead className="pr-0 text-right">上架</TableHead>
+              <TableHead className="pr-0! text-right">上架</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -148,21 +148,20 @@ export function ShopGoods({ shop, live }: { shop: Shop; live: AdminShop }) {
               const usual = usualPriceAt(shop, k)
               return (
                 <TableRow key={k}>
-                  <TableCell className="w-full pl-0">
+                  <TableCell className="w-full pl-0!">
                     <Good kind={k} picture={pictures?.[k]} note={<span className="text-xs text-muted-foreground max-sm:hidden">{kindName(shelfOf(k))}</span>} />
                   </TableCell>
                   <TableCell className="text-right">
-                    <ValueButton place={shop.id} item={k} name={gearName(k)} shown={usual ? <Money n={usual} className="font-normal text-muted-foreground" /> : undefined} tells={isOn && <Tells name="游戏内售价">{<Money n={priceAt(shop, k)} />}</Tells>}>
+                    <ValueButton place={shop.id} item={k} name={gearName(k)} steps={<PriceSteps place={shop.id} kind={k} />} shown={usual ? <Money n={usual} className="font-normal text-muted-foreground" /> : undefined} tells={isOn && <Tells name="游戏内售价">{<Money n={priceAt(shop, k)} />}</Tells>}>
                       <label className="flex items-center justify-between gap-3">
                         使用通用售价
                         <Switch checked={own === null} disabled={!usual && own === null} onCheckedChange={(isUsual) => set(shop.id, k, isUsual ? null : (was(shop.id, k) ?? Math.max(0.01, +usual.toFixed(2))))} />
                       </label>
-                      <PriceSteps place={shop.id} kind={k} />
                     </ValueButton>
                   </TableCell>
                   <TableCell className="text-right">{was(shop.id, sellsOf(k)) === 1 ? <StockButton shop={shop.id} kind={k} n={leftAt(live.stock, k)} /> : <span className="px-3 text-muted-foreground">0</span>}</TableCell>
                   <TableCell className="text-right tabular-nums max-md:hidden">{sold[k] ?? 0}</TableCell>
-                  <TableCell className="pr-0 text-right">
+                  <TableCell className="pr-0! text-right">
                     <span className="inline-flex items-center gap-2">
                       {isChanged(shop.id, sellsOf(k)) && <Changed />}
                       <Switch aria-label={`上架${gearName(k)}`} checked={isOn} onCheckedChange={(to) => set(shop.id, sellsOf(k), to ? 1 : 0)} />
@@ -185,7 +184,7 @@ function StockButton({ shop, kind, n }: { shop: string; kind: GearKind; n: numbe
   const [isOpen, setIsOpen] = useState(false)
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
-      <PopoverTrigger render={<Button variant="outline" size="sm" className="min-w-14 tabular-nums" aria-label={`${gearName(kind)}库存：修改`} />}>{n || <span className="text-destructive">售罄</span>}</PopoverTrigger>
+      <PopoverTrigger render={<Button variant="outline" size="sm" className="tabular-nums sm:min-w-14" aria-label={`${gearName(kind)}库存：修改`} />}>{n || <span className="text-destructive">售罄</span>}</PopoverTrigger>
       <PopoverContent align="end" className="shadcn w-64">
         <PopoverTitle>{gearName(kind)}库存</PopoverTitle>
         <StockForm {...{ shop, kind, n }} onDone={() => setIsOpen(false)} />
@@ -269,36 +268,35 @@ function AllGoods() {
       <Part name="商品通用价格">
         {filters}
         {goods.length ? (
-          <Table>
+          <Table className="max-sm:[&_:is(td,th)]:px-1">
             <TableHeader>
               <TableRow>
-                <TableHead className="pl-0">名称</TableHead>
+                <TableHead className="pl-0!">名称</TableHead>
                 <TableHead className="max-md:hidden">类别</TableHead>
                 <TableHead className="max-sm:hidden">在售商家</TableHead>
-                <TableHead className="pr-0 text-right">价格</TableHead>
+                <TableHead className="pr-0! text-right">价格</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {goods.map((k) => (
                 <TableRow key={k}>
-                  <TableCell className="w-full pl-0">
+                  <TableCell className="w-full pl-0!">
                     <Good kind={k} picture={pictures?.[k]} note={FOLLOWED[k] && !isHeld(EVERYWHERE, k) && <Badge variant="secondary">跟随实际物价</Badge>} />
                   </TableCell>
                   <TableCell className="text-muted-foreground max-md:hidden">{kindName(shelfOf(k))}</TableCell>
                   <TableCell className="max-sm:hidden">{sellers[k].length ? sellers[k].map((s) => placeName(s.id)).join('、') : <span className="text-muted-foreground">未售</span>}</TableCell>
-                  <TableCell className="pr-0 text-right">
+                  <TableCell className="pr-0! text-right">
                     <ValueButton
                       place={EVERYWHERE}
                       item={k}
                       name={gearName(k)}
+                      steps={<PriceSteps place={EVERYWHERE} kind={k} />}
                       tells={sellers[k].map((s) => (
                         <Tells key={s.id} name={placeName(s.id)}>
                           <Money n={priceAt(s, k)} />
                         </Tells>
                       ))}
-                    >
-                      <PriceSteps place={EVERYWHERE} kind={k} />
-                    </ValueButton>
+                    />
                   </TableCell>
                 </TableRow>
               ))}

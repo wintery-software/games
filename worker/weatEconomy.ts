@@ -10,7 +10,7 @@
 // Asked for by a player signed in, or by a script that acts as `system` (system.ts).
 
 import { ECONOMY_PLACES, economyTextOf, fieldOf, isEconomyValue, soldIn } from '../src/weat/economyFields'
-import { type Economy, type EconomyChange, economyFrom, type EconomyItem, type EconomyKept, type EconomyRow, EVERYWHERE } from '../src/weat/economy'
+import { type Economy, type EconomyChange, economyFrom, type EconomyItem, type EconomyKept, type EconomyRow, EVERYWHERE, HOURS } from '../src/weat/economy'
 import type { GearKind } from '../src/weat/gear'
 import { FIRST_AREA } from '../src/weat/grid'
 import type { ShopNames } from '../src/weat/shopNames'
@@ -28,17 +28,27 @@ export async function economyKept(db: D1Database): Promise<Economy> {
 
 const valueTold = (item: EconomyItem, v: number | null) => (v === null ? '未设定' : economyTextOf(item, v) + (fieldOf(item).isShare ? '%' : ''))
 const changeTold = ({ item, value, was }: { item: EconomyItem } & EconomyChange) => {
-  const sold = soldIn(item)
-  if (sold) return `${gearTold(sold)} ${value ? '上架' : '下架'}`
   const { name = gearTold(item as GearKind), isSwitch } = fieldOf(item)
   if (item === 'shop/isOpen') return value ? '恢复营业' : '暂停营业'
   return isSwitch ? `${name} ${value ? '开启' : '关闭'}` : `${name} ${valueTold(item, was)} → ${valueTold(item, value)}`
 }
+const isOne = (all: readonly unknown[]) => new Set(all).size === 1
+/** The changes of one place, in words: what it now sells, and no longer, each as one; and all the days as one, if they are alike. */
+function placeChangesTold(changes: readonly ({ item: EconomyItem } & EconomyChange)[]) {
+  const sold = ([['上架', 1], ['下架', 0]] as const).flatMap(([name, to]) => {
+    const kinds = changes.flatMap((c) => (soldIn(c.item) && c.value === to ? [gearTold(soldIn(c.item)!)] : []))
+    return kinds.length ? [`${name} ${kinds.join('、')}`] : []
+  })
+  const days = changes.filter((c) => (HOURS as readonly string[]).includes(c.item))
+  const isEveryDay = days.length === HOURS.length && isOne(days.map((d) => d.value)) && isOne(days.map((d) => d.was))
+  const others = changes.filter((c) => !soldIn(c.item) && !(isEveryDay && days.includes(c)))
+  return [...sold, ...(isEveryDay ? [`每日 ${valueTold(days[0].item, days[0].was)} → ${valueTold(days[0].item, days[0].value)}`] : []), ...others.map(changeTold)]
+}
 /** What was changed, in words, by where it holds. */
 const told = (changes: readonly EconomyChange[], names: ShopNames) =>
   ECONOMY_PLACES.map((place) => {
-    const here = changes.filter((c) => c.place === place).map((c) => changeTold({ ...c, item: c.item as EconomyItem }))
-    return here.length ? `${place === EVERYWHERE ? '' : `${placeTold(place, names)}：`}${here.join('、')}` : ''
+    const here = placeChangesTold(changes.filter((c) => c.place === place).map((c) => ({ ...c, item: c.item as EconomyItem })))
+    return here.length ? `${place === EVERYWHERE ? '' : `${placeTold(place, names)}：`}${here.join('，')}` : ''
   })
     .filter(Boolean)
     .join('；')

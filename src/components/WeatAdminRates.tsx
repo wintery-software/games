@@ -29,7 +29,7 @@ const RANGES: Record<Pay | Fee, Range> = {
   'fee/trauma': { from: 0, to: 1000, step: 5 },
   'fee/virus': { from: 0, to: 5000, step: 50 },
   'fee/health': { from: 0, to: 50, step: 1 },
-  'fee/surgery': { from: 0, to: 10_000, step: 100 },
+  'fee/surgery': { from: 0, to: 100_000, step: 1000 },
   'fee/point': { from: 0, to: 1000, step: 10 },
 }
 /** What some of them come to, for so much of what they are paid or charged for. */
@@ -50,7 +50,7 @@ function Rates() {
     return name && <Tells name={name}><Money n={Math.round((at(EVERYWHERE, item) ?? 0) * times!)} /></Tells>
   }
   const listOf = (items: readonly (Pay | Fee)[]) => (
-    <ItemGroup className="gap-0 divide-y">
+    <ItemGroup className="gap-0">
       {items.map((item) => (
         <Row key={item} name={fieldOf(item).name!} tells={tellsOf(item)}>
           <ValueButton place={EVERYWHERE} item={item} name={fieldOf(item).name!} range={RANGES[item]} tells={tellsOf(item)} />

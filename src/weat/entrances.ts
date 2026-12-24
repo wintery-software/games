@@ -88,7 +88,7 @@ export function entranceModel(land: Land, doors: readonly Door[]): { model: Buil
       const front = (c: string, glow: number, a: number, b: number, v0: number, v1: number, o: number) => quad(c, glow, [...at(a, v0, o), ...at(b, v0, o), ...at(b, v1, o), ...at(a, v1, o)], n)
       const back = SHUTTER_D[p.kind] ?? LEAVES_D
       const [x, , z] = at((from + to) / 2, 0, -back)
-      frames.push({ x, y: p.y + foot, z, turn: Math.atan2(n[0], n[2]), w: to - from, h: top - foot, rise: foot, kind: d.kind, isSolid: isSolid(p) })
+      frames.push({ x, y: p.y + foot, z, turn: Math.atan2(n[0], n[2]), w: to - from, h: top - foot, rise: foot, kind: d.kind, isSolid: isSolid(p), isDark })
       const isGate = p.kind !== 'door'
       const deep = -Math.max(back + 0.04, clear(at, from, to, top, isGate ? GATE_D : HALL_D))
       const k = isGate ? 0.75 : 1
@@ -119,7 +119,7 @@ export function entranceModel(land: Land, doors: readonly Door[]): { model: Buil
       front(WALL, 1, -half, half, 0.02, OPEN_H, OVER)
       front(LAMP, 2, -half * 0.6, half * 0.6, OPEN_H - 0.3, OPEN_H - 0.16, OVER * 2)
       const out = face + 0.05
-      frames.push({ x: d.x + d.nx * out, y, z: d.z + d.nz * out, turn: Math.atan2(d.nx, d.nz), w: half * 2, h: OPEN_H, rise: 0, kind: d.kind })
+      frames.push({ x: d.x + d.nx * out, y, z: d.z + d.nz * out, turn: Math.atan2(d.nx, d.nz), w: half * 2, h: OPEN_H, rise: 0, kind: d.kind, isDark })
     }
     if (!isDark) shine(d, y, squares)
     if (d.place in SIGNS) drawSign(model, isDark ? { ...SIGNS[d.place], isDark } : SIGNS[d.place], y)
@@ -215,7 +215,8 @@ export class Entrances {
     drawWallSigns(model, land)
     const hex = ({ color }: Tone) => `#${new T.Color().fromArray(color).getHexString()}`
     const look: GateLook = { frame: hex(land.trims.frame), slat: hex(land.trims.shutter), glass: GLASS }
-    this.gates = frames.map((f) => new Gate(f, f.isSolid ? { ...look, boards: hex(land.trims.coping) } : look, (g) => {
+    const lookOf = (f: Frame): GateLook => ({ ...look, ...(f.isSolid && { boards: hex(land.trims.coping) }), ...(f.isDark && { glass: UNLIT[GLASS], isDark: true }) })
+    this.gates = frames.map((f) => new Gate(f, lookOf(f), (g) => {
       const mesh = new T.Mesh(g, material)
       mesh.castShadow = mesh.receiveShadow = true
       mesh.layers.enable(layer)

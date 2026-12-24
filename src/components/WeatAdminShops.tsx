@@ -19,7 +19,7 @@ import { Changed, DayBar, Figure, Figures, Money, Part, type Range, Row, ShopSta
 import { ShopPreview } from '@/components/WeatAdminPreview'
 import { HOURS, type Term } from '@/weat/economy'
 import { fieldOf } from '@/weat/economyFields'
-import { newStack } from '@/weat/gear'
+import { type GearKind, newStack } from '@/weat/gear'
 import { isOpenAt } from '@/weat/hours'
 import { gearName, hoursAtDoor, placeName } from '@/weat/say'
 import { NAME_MOST } from '@/weat/shopNames'
@@ -128,7 +128,7 @@ function OneShop({ id }: { id: string }) {
       </div>
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_406px]">
         <Tabs defaultValue="now" className="min-w-0 gap-4">
-          <TabsList className="max-w-full overflow-x-auto max-sm:w-full">
+          <TabsList className="max-sm:w-full">
             <TabsTrigger value="now" className="sm:px-4">
               概况
             </TabsTrigger>
@@ -178,7 +178,7 @@ function OneShop({ id }: { id: string }) {
             {preview}
           </TabsContent>
         </Tabs>
-        <div className="sticky top-0 max-xl:hidden">{preview}</div>
+        <div className="sticky top-0 max-h-svh overflow-y-auto max-xl:hidden">{preview}</div>
       </div>
     </>
   )
@@ -287,18 +287,21 @@ const TRUCKS = 48
 function Terms({ shop, now }: { shop: Shop; now: number }) {
   const { at, set, isChanged } = useDraft()
   const goods = goodsOf(shop)
+  const offerOf = (k: GearKind) => offerFor(shop, newStack(k, now), 1, now)
   /** One of what it sells at the usual price, to tell by. */
   const good = goods.find((k) => at(shop.id, k) === null && usualPriceAt(shop, k) >= 5) ?? goods.at(0)
+  /** And one of what it buys. */
+  const taken = goods.find((k) => offerOf(k) > 0)
   const brought = goods.reduce((n, k) => n + Array.from({ length: TRUCKS }, (_, i) => broughtTo(shop, k, truckOf(now) + 1 + i)).reduce((a, b) => a + b, 0), 0) / TRUCKS
   const rows: [item: Term, tells: ReactNode][] = [
     ['shop/priceRate', good && <Tells name={`${gearName(good)}售价`}><Money n={priceAt(shop, good)} /></Tells>],
     ['shop/stockRate', <Tells name="平均每次补货">{Math.round(brought)} 件</Tells>],
     ['shop/cash', null],
-    ['shop/buyRate', good && <Tells name={`收购${gearName(good)}`}><Money n={offerFor(shop, newStack(good, now), 1, now)} /></Tells>],
+    ['shop/buyRate', taken && <Tells name={`收购${gearName(taken)}`}><Money n={offerOf(taken)} /></Tells>],
   ]
   return (
     <Part name="经营条件">
-      <ItemGroup className="gap-0 divide-y">
+      <ItemGroup className="gap-0">
         {rows.map(([item, tells]) => (
           <Row key={item} name={fieldOf(item).name!} tells={tells}>
             <ValueButton place={shop.id} item={item} name={fieldOf(item).name!} range={RANGES[item]} tells={tells} />

@@ -94,7 +94,7 @@ const dayText = (date: string) => `${+date.slice(5, 7)} 月 ${+date.slice(8)} �
 export function TradeChart({ shops, now }: { shops: readonly AdminShop[]; now: number }) {
   const today = dateAt(now)
   const days = useMemo(() => Array.from({ length: SHOWN_DAYS }, (_, i) => dayBefore(today, SHOWN_DAYS - 1 - i)).map((date) => ({ date, ...tradeOn(shops, date) })), [shops, today])
-  if (!days.some((d) => d.earned || d.paid)) return <p className="flex h-52 items-center justify-center text-sm text-muted-foreground">暂无交易</p>
+  if (!days.some((d) => d.earned || d.paid)) return <p className="flex h-24 items-center justify-center text-sm text-muted-foreground">暂无交易</p>
   return (
     <ChartContainer config={TRADE_CONFIG} className="aspect-auto h-52 w-full">
       <BarChart data={days} accessibilityLayer barGap={2} margin={{ left: 0, right: 0 }}>
@@ -198,14 +198,15 @@ export const Changed = () => <span className="size-1.5 shrink-0 rounded-full bg-
 
 /**
  * A number of the economy, told as a value; pressed, it is changed beside it: with a slider over `range`, by typing it, and back to
- * what it was. `tells`: what it comes to in the game. `shown`: what is told in its place where it is not set.
+ * what it was. `tells`: what it comes to in the game. `shown`: what is told in its place where it is not set. `steps`: other ways to change it, under it.
  */
-export function ValueButton({ place, item, name, range, shown, tells, children }: { place: string; item: EconomyItem; name: string; range?: Range; shown?: ReactNode; tells?: ReactNode; children?: ReactNode }) {
+export function ValueButton({ place, item, name, range, shown, steps, tells, children }: { place: string; item: EconomyItem; name: string; range?: Range; shown?: ReactNode; steps?: ReactNode; tells?: ReactNode; children?: ReactNode }) {
   const { at, was, set, isChanged } = useDraft()
   const [value, before] = [at(place, item), was(place, item)]
+  const most = Math.max(range?.to ?? 0, before ?? 0)
   return (
     <Popover>
-      <PopoverTrigger render={<Button variant="outline" size="sm" className="min-w-16 tabular-nums" aria-label={`${name}：修改`} />}>
+      <PopoverTrigger render={<Button variant="outline" size="sm" className="tabular-nums sm:min-w-16" aria-label={`${name}：修改`} />}>
         {isChanged(place, item) && <Changed />}
         {value === null ? (shown ?? '未设定') : <Value {...{ item, value }} />}
       </PopoverTrigger>
@@ -223,7 +224,8 @@ export function ValueButton({ place, item, name, range, shown, tells, children }
         {value !== null && (
           <>
             <NumberEntry {...{ place, item, name }} />
-            {range && <Slider aria-label={name} min={range.from} max={range.to} step={range.step} value={[Math.min(range.to, Math.max(range.from, value))]} onValueChange={(v) => set(place, item, +(v as number[])[0].toFixed(6))} />}
+            {range && <Slider aria-label={name} min={range.from} max={most} step={range.step} value={[Math.min(most, Math.max(range.from, value))]} onValueChange={(v) => set(place, item, +(v as number[])[0].toFixed(6))} />}
+            {steps}
           </>
         )}
         {tells}
@@ -241,7 +243,7 @@ export const Tells = ({ name, children }: { name: ReactNode; children: ReactNode
 )
 /** A number, what it comes to under its name, and what changes it. */
 export const Row = ({ name, tells, children }: { name: string; tells?: ReactNode; children: ReactNode }) => (
-  <Item size="sm" role="listitem" className="rounded-none px-0">
+  <Item size="sm" role="listitem" className="rounded-none border-x-0 border-t-0 border-b-border px-0 last:border-b-0">
     <ItemContent>
       <ItemTitle>{name}</ItemTitle>
       {tells && <div className="*:justify-start">{tells}</div>}
