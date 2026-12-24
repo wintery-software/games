@@ -26,7 +26,7 @@
 :root {
   --state-done: var(--color-emerald-800);
   --state-going: var(--color-sky-800);
-  --state-waiting: var(--color-amber-800);
+  --state-waiting: var(--color-yellow-800);
   --state-failed: var(--color-red-800);
   --state-none: var(--color-neutral-600);
 }
