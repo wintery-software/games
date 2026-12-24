@@ -728,7 +728,7 @@ html {
   }
 }
 
-/* Weat's own pointers (src/weat/pointers.ts), over all the controls' own: in no layer, so they win. Over the world, play.ts says which. */
+/* Weat's own pointers (src/weat/pointers.ts), over all the controls' own: in no layer, so they win. Over the world, play.ts says which. Only inside `.weat`: the game's page, or, on another, a picture of the game; the page round that keeps the system's. */
 .weat {
   cursor: var(--pointer-plain);
 }
@@ -757,12 +757,11 @@ html {
 }
 :root[data-over-disabled]:is(.weat),
 :root[data-over-disabled] :is(.weat, .weat *),
-:root[data-held='no'],
-:root[data-held='no'] * {
+:root[data-held='no']:is(.weat),
+:root[data-held='no'] :is(.weat, .weat *) {
   cursor: var(--pointer-no) !important;
 }
-/* (What is dragged may pass over all of the page, beside a preview as well.) */
-:root[data-held='shut'],
-:root[data-held='shut'] * {
+:root[data-held='shut']:is(.weat),
+:root[data-held='shut'] :is(.weat, .weat *) {
   cursor: var(--pointer-shut) !important;
 }
