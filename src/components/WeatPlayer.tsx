@@ -221,7 +221,7 @@ function InHand({ of, isTired, pictureOf }: { of: Sheet; isTired: boolean; pictu
       {gun ? (
         <Rows>
           <Row name="伤害" value={`${damage(gun.damage * strong.value)}${gun.pellets > 1 ? ` × ${gun.pellets}` : ''}`} tone={toneOf(strong.value)} facts={shares(strong.parts)} />
-          <Row name="射击速度" value={rateText(gun.everyS)} />
+          <Row name="射速" value={rateText(gun.everyS)} />
           <Row name="射程" value={`${gun.range} m`} />
           <Row name="散布" value={`${+spread.toFixed(1)}°`} facts={[['行走', `${+(spread * STRAY_WALK).toFixed(1)}°`], ['疾跑', `${+(spread * STRAY_RUN).toFixed(1)}°`], ...shares(wide.parts)]} />
           <Row name="装填时间" value={`${+(gun.reloadS * slow.value).toFixed(1)} 秒`} facts={shares(slow.parts)} />

@@ -660,7 +660,7 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
     return [
       ['伤害', and(bare.pellets > 1 ? `${bare.damage} × ${bare.pellets}` : `${bare.damage}`, 'damage')],
       ['射程', and(`${bare.range} m`, 'range')],
-      ['射击速度', and(rateText(bare.everyS), 'rate')],
+      ['射速', and(rateText(bare.everyS), 'rate')],
       ['弹药', gearOf(gear.ammo).name],
       ['装弹量', leftText(stack.loaded, gear.holds)],
       ['装填时间', and(`${bare.reloadS} 秒`, 'reload')],

@@ -37,7 +37,7 @@ export const STATS = {
 } satisfies Record<string, Stat>
 export type StatId = keyof typeof STATS
 export const statOf = (id: StatId): Stat => STATS[id]
-export const statName = (id: StatId, is: Armed['is']) => (id === 'rate' && is === 'gun' ? '射击速度' : STATS[id].name)
+export const statName = (id: StatId, is: Armed['is']) => (id === 'rate' && is === 'gun' ? '射速' : STATS[id].name)
 
 /** The places of a weapon a part goes on. */
 export const CATEGORIES = {
