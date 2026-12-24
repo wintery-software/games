@@ -196,6 +196,11 @@ export function RangeSlider({ value, onChange, min = 0, max = 100, step = 1, lab
   )
 }
 
+/** Upright, the most at its top, as high and as wide as `className` has it: all of that takes the finger. */
+export function UprightSlider({ value, onChange, min = 0, max = 100, step = 1, label, className }: { value: number; onChange?: (to: number) => void; min?: number; max?: number; step?: number; label: string; className?: string }) {
+  return <Slider orientation="vertical" aria-label={label} min={min} max={max} step={step} value={[value]} onValueChange={(v) => onChange?.(typeof v === 'number' ? v : v[0])} className={cn('*:!min-h-0 *:!w-full', className)} />
+}
+
 export function Switch({ checked, onChange, label, disabled, name, className }: Any) {
   return <ShadcnSwitch className={className} aria-label={label || undefined} checked={checked} onCheckedChange={(v: boolean) => onChange?.(v)} disabled={disabled} name={name} />
 }
