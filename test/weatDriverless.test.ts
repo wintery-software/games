@@ -180,7 +180,7 @@ test('one who shoots at it from afar has it after them', () => {
   expect(c.hunt.who).toBeNull()
   w.traffic.wear(c, 20, c, p.id)
   expect(c.hunt.who).toBe(p.id)
-  expect(c.harm.health).toBeLessThan(healthOf(c.look) - 20)
+  expect(c.harm.health).toBe(healthOf(c.look) - 20)
 })
 test('it pushes the other machines aside and does them no harm', () => {
   const { w, c } = meeting(33)
