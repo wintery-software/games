@@ -18,6 +18,7 @@ import type { WearPlace, Worn } from './clothes'
 import type { CodexEntry } from './codex'
 import { beforeOf, doorAt, doorsOf, isAbout, outOf, type Door } from './doors'
 import { EFFECT_KINDS, effectOf, isLame, isProof, type EffectKind } from './effectKinds'
+import { type Driven as DrivenHere, Footing, type Stood } from './footing'
 import { stepOn } from './gait'
 import { swingingOf, SWING_SIDE } from './motion'
 import { Navigation, type Leading, type Word } from './navigation'
@@ -125,7 +126,7 @@ export type Hearing = {
 export type Fallen = { id: string; cause: Cause; life: Life }
 
 /** `t…`: where they are by the last word of the server, and how long they still take to get there (s). */
-type Mover = { x: number; y: number; z: number; tx: number; ty: number; tz: number; facing: number; tf: number; leftS: number; stride: number; step: number; leap?: number; isMoving: boolean; under?: Under | null }
+type Mover = Stood & { x: number; y: number; z: number; tx: number; ty: number; tz: number; facing: number; tf: number; leftS: number; stride: number; step: number; leap?: number; isMoving: boolean; under?: Under | null }
 /** Dragged along under a car, there in it. */
 type Under = { car: number; along: number; across: number }
 type Person = Mover & { id: string; holds: GearKind | null; name: string; isFolk?: true; profile?: Profile; health: number; model: PersonModel; label: HTMLElement; /** What they have just said, over their name. */ speech: Speech | null; redS: number; isDown: boolean; /** On their way through a door. */ passing?: Through | null; /** Theirs, seen to fall. */ body: Body | null; /** What they wear once they are up again. */ wornNext?: Worn | null; /** Just up again: nothing hurts them for so long yet (s). */ proofS: number }
@@ -136,7 +137,7 @@ type FillHere = Omit<UseHere, 'kind'> & { kind: GearKind | undefined; side: Side
 type ZombieHere = Mover & { id: number; kind: ZombieKind; health: number; model: ZombieModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; bar: HTMLElement | null; barS: number; /** Dead: for how long (s). */ deadS: number | null; /** Let go by the server, and still seen by a player who has fallen. */ isGone?: boolean }
 type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number; /** On its way out of whoever fell: from where, and for how long (s). */ hop: { x: number; y: number; z: number; s: number } | null; /** How long it has lain (s). */ lainS: number }
 /** `t…`: where it is by the last word of the server, driven on since; `isBraking`: until when its brake lamps are lit (s). */
-type CarHere = CarInfo & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; brakeS: number; isGone?: boolean; bar: HTMLElement | null; barS: number; fumeS: number }
+type CarHere = CarInfo & Pick<DrivenHere, 'lift'> & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; brakeS: number; isGone?: boolean; bar: HTMLElement | null; barS: number; fumeS: number }
 type SheepHere = Mover & { model: T.Mesh }
 type Machine = { x: number; y: number; z: number; tx: number; ty: number; tz: number; dx: number; dy: number; dz: number; far: number; pieces: NonNullable<TabletInfo['body']>['pieces']; model: MachineModel; goingS: number }
 type TabletHere = TabletInfo & { machine: Machine | null; label: HTMLElement; bubble: HTMLElement; bubbleS: number }
@@ -439,7 +440,7 @@ export class Play {
   private wanted = new Set<number>()
   private ears: Ears
   private link: Link<FromWorld, ToWorld>
-  private me: (Walker & { id: string; name: string; facing: number; stride: number; step: number; model: PersonModel | null }) | null = null
+  private me: (Walker & Stood & { id: string; name: string; facing: number; stride: number; step: number; model: PersonModel | null }) | null = null
   private own: Own = NOTHING
   private team = NO_TEAM
   private mates: ReadonlyMap<string, Mate> = new Map()
@@ -511,6 +512,12 @@ export class Play {
   private stamina = rested()
   /** How far the player is still drawn under where they stand, just stepped up (they rise to it, not at once), and how much they are in the air. */
   private rise = 0
+  /** The same, stepped up in one go on what is not ground; and whether they jumped, and are not down yet. */
+  private climbed = 0
+  private isAloft = false
+  private footing: Footing | null = null
+  /** How high someone is drawn: on the ground as it slopes (footing.ts). */
+  private standOf = (p: Stood, dt: number, isUp?: boolean) => this.footing?.stand(p, dt, isUp) ?? p.y
   private leap = 0
   private pointers = new Map<number, { x: number; y: number }>()
   private press: { id: number; x: number; y: number; at: number; isHeld: boolean; isTouch: boolean; hand: Item; doneAt: number } | null = null
@@ -779,7 +786,9 @@ export class Play {
     this.scars.clear()
     this.navigation.stop()
     this.navigation.roads.forget()
-    this.stage.setGrid(this.grid, land, (c) => this.scars.get(c) ?? land.pitsOf?.(c) ?? null)
+    const scarOf = (c: number) => this.scars.get(c) ?? land.pitsOf?.(c) ?? null
+    this.stage.setGrid(this.grid, land, scarOf)
+    this.footing = new Footing(this.grid, land, scarOf)
     this.stage.setEntrances(this.doors)
     this.later = []
     this.getUp()
@@ -1841,12 +1850,13 @@ export class Play {
     const label = d.kind === 'coins' ? this.word(LABEL, `金币${timesText(d.n)}`) : this.gearWord(LABEL, { kind: d.kind, q: d.q, n: d.n })
     label.style.visibility = 'hidden'
     const model = this.stage.lying(d.kind, d.q)
-    model.position.set(d.x, d.y + 0.05, d.z)
+    const lies = { ...d, y: this.footing?.lying(d.x, d.y, d.z) ?? d.y }
+    model.position.set(d.x, lies.y + 0.05, d.z)
     // What someone had on them, as they fall.
     const from = [...(this.fallen && this.body ? [{ ...this.me!, body: this.body }] : []), ...this.players.values()].find((p) => p.body && p.body.s < SPILL_S && Math.hypot(p.x - d.x, p.z - d.z) < SPILL_R)
     const hop = from && !this.isCatchingUp ? { x: from.x, y: from.y + CHEST_H, z: from.z, s: 0 } : null
     if (hop) model.position.set(hop.x, hop.y, hop.z)
-    this.drops.set(d.id, { ...d, model, label, t: d.id, hop, lainS: hop ? 0 : Infinity })
+    this.drops.set(d.id, { ...lies, model, label, t: d.id, hop, lainS: hop ? 0 : Infinity })
   }
   private addCar(c: CarInfo) {
     if (this.cars.has(c.id)) return
@@ -1918,7 +1928,7 @@ export class Play {
     const hit = isKnown && dt ? drive(d, c.look, wheel, powerOf(c.harm, this.fuel), dt, this.grid, [...this.cars.values()].filter((o) => o !== c)) : { v: 0, car: null }
     const { y, facing, tilt, v } = d
     Object.assign(c, { x: d.x, y, z: d.z, facing, tilt, v, tx: d.x, ty: y, tz: d.z, tf: facing, tt: tilt, brakeS: Math.abs(v) > 0.3 && (wheel.isBraking || wheel.gas * v < 0) ? BRAKE_S : 0 })
-    this.putCar(c)
+    this.putCar(c, dt)
     Object.assign(this.me!, { x: d.x, y, z: d.z, facing, vy: 0, isGrounded: true, on: null })
     const isHit = hit.v > CRASH_V
     if (isHit) this.sound('ram', d.x, y, d.z, Math.min(1, 0.2 + hit.v / 16)), this.stage.jolt(Math.min(0.8, hit.v / CRASH_JOLT_V))
@@ -1926,8 +1936,8 @@ export class Play {
     this.sentAt = now
     this.link.send({ t: 'drive', x: +d.x.toFixed(3), y: +y.toFixed(3), z: +d.z.toFixed(3), facing: +facing.toFixed(3), tilt: +tilt.toFixed(3), v: +v.toFixed(2), ...(isHit && { hit: { v: +hit.v.toFixed(2), car: hit.car } }) })
   }
-  private putCar(c: CarHere) {
-    this.stage.putCar(c.model, c, c.brakeS > 0)
+  private putCar(c: CarHere, dt: number) {
+    this.stage.putCar(c.model, this.footing?.drive(c, dt) ?? c, c.brakeS > 0)
   }
   /** The car someone drives, as it is drawn. */
   private carOf(id: string) {
@@ -3093,8 +3103,16 @@ export class Play {
     this.holdUp(now, isMoving)
     // Up a slab, or lifted by a machine come under them, in one frame: drawn rising to it.
     const up = me.y - was.y - was.onY
-    if (up > 0.2 && me.vy <= 0 && up < 2.5) this.rise += up
-    this.rise *= Math.exp(-dt * RISE_K)
+    if (up > 0.2 && me.vy <= 0 && up < 2.5) this.climbed += up
+    this.climbed *= Math.exp(-dt * RISE_K)
+    // (On the ground they are drawn as it slopes, which rises evenly by itself.)
+    if (me.vy > 0) this.isAloft = true
+    else if (me.isGrounded) this.isAloft = false
+    if (this.wheel || this.under || this.room || !this.footing) (this.rise = this.climbed), (me.drawnY = undefined)
+    else {
+      const stood = this.standOf(me, dt, this.isAloft || !!me.on)
+      this.rise = me.y - stood + (me.on ? this.climbed : 0)
+    }
     this.leap = toward(this.leap, me.isGrounded || isStill ? 0 : 1, 1 - Math.exp(-dt * LEAP_K))
     const went = Math.hypot(me.x - was.x, me.z - was.z)
     if (!isFallen && dt) this.going = { x: (me.x - was.x) / dt, z: (me.z - was.z) / dt }
@@ -3135,8 +3153,8 @@ export class Play {
       me.model.visible = !this.wheel && !this.passing?.isHidden && !(isProof(this.own.effects) && isBlink(now))
       if (this.body) middle = this.fallOn(me.model, this.body, dt)
       const { x, z } = me.model.position
-      this.using(me.id, x, me.y + PLAYER_H + RING_UP - (me.model.userData.motion.rest?.k ?? 0) * SEATED_DOWN, z, dt)
-      this.fillOn({ x, y: me.y, z }, now, dt)
+      this.using(me.id, x, me.y - this.rise + PLAYER_H + RING_UP - (me.model.userData.motion.rest?.k ?? 0) * SEATED_DOWN, z, dt)
+      this.fillOn({ x, y: me.y - this.rise, z }, now, dt)
       // (In a wall that faces the camera, they are not seen through it; one that faces away stays open till the door in it is shut.)
       const isWalledIn = this.passing?.isInside && (this.passing.isWaiting || this.stage.isFaced(this.passing.passage.gate))
       this.stage.show(isWalledIn ? null : { model: me.model, x, y: me.y, z, isGrounded: me.isGrounded })
@@ -3165,11 +3183,11 @@ export class Play {
       }
       stepOn(p, p.isMoving || p.passing ? Math.min(Math.hypot(p.x - fromX, p.z - fromZ), WALK_V * RUN_K * 3 * dt) : 0, dt)
       if (p.under) drawnUnder(p, this.dragged(p.under, p.model, dt))
-      p.model.position.set(p.x, p.y, p.z)
+      p.model.position.set(p.x, p.under ? p.y : this.standOf(p, dt), p.z)
       const isUp = this.grid.floorUnder(p.x, p.z, p.y + 0.1) < p.y - 0.15 && Math.abs(p.ty - p.y) > 0.06
       p.leap = toward(p.leap ?? 0, isUp ? 1 : 0, 1 - Math.exp(-dt * LEAP_K))
       this.stage.move(p.model, { facing: p.facing, ...speedOf(p, fromX, fromY, fromZ, dt), stride: p.stride, step: p.step, leap: p.leap }, dt)
-      this.using(p.id, p.x, p.y + PLAYER_H + RING_OVER_NAME, p.z, dt)
+      this.using(p.id, p.x, (p.drawnY ?? p.y) + PLAYER_H + RING_OVER_NAME, p.z, dt)
       this.comeDown(p.model)
       if (!p.isDown && !p.model.userData.motion.isFloored) this.ears.walked(p, p.isMoving || p.passing ? Math.hypot(p.x - fromX, p.z - fromZ) / dt : 0, isUp, (p.y - fromY) / dt, this.grid, air.white, air.rain)
       p.redS = Math.max(0, p.redS - dt)
@@ -3181,7 +3199,7 @@ export class Play {
       const car = this.carOf(id)
       if (car) p.model.visible = false
       this.stage.outline(p.model, !p.isDown && Math.hypot(p.x - me.x, p.z - me.z) < OUTLINE_R ? 'other' : null)
-      const over = p.isDown || p.passing?.isHidden ? null : car ? { x: car.x, y: car.y + sizeOf(car.look).h + 0.45, z: car.z } : { x: p.x, y: p.y + PLAYER_H + 0.25, z: p.z }
+      const over = p.isDown || p.passing?.isHidden ? null : car ? { x: car.x, y: car.y + sizeOf(car.look).h + 0.45, z: car.z } : { x: p.x, y: (p.drawnY ?? p.y) + PLAYER_H + 0.25, z: p.z }
       if (over) this.setWord(p.label, over.x, over.y, over.z)
       else p.label.style.visibility = 'hidden'
       p.speech = this.speakOn(p.speech, over, SPEECH_OVER_NAME_PX, dt, said)
@@ -3275,7 +3293,7 @@ export class Play {
     const eye = 1 - Math.exp(-clockDt * weatTuning.values.follow)
     if (!isFallen && Math.hypot(me.x - this.seen.x, me.z - this.seen.z) > 12) Object.assign(this.seen, { x: me.x, y: me.y, z: me.z }), (this.aside = { x: 0, z: 0 })
     const low = this.body ? poseOf(this.body).down * (CHEST_H - 0.3) : 0
-    this.seen = { x: toward(this.seen.x, me.x + middle.x, eye), y: toward(this.seen.y, me.y - low, 1 - Math.exp(-clockDt * 5)), z: toward(this.seen.z, me.z + middle.z, eye) }
+    this.seen = { x: toward(this.seen.x, me.x + middle.x, eye), y: toward(this.seen.y, me.y - (this.wheel ? 0 : this.rise) - low, 1 - Math.exp(-clockDt * 5)), z: toward(this.seen.z, me.z + middle.z, eye) }
     if (this.look) this.seen = { ...this.look, y: this.grid.floorUnder(this.look.x, this.look.z, HEIGHT) }
     const by = fallen ? this.closeUp(fallen) : { x: 0, z: 0 }
     this.lookedAt = this.middleAt(clockDt, fallen?.near ?? 0)
@@ -3495,7 +3513,7 @@ export class Play {
       Object.assign(c, { x: toward(c.x, c.tx, near), y: toward(c.y, c.ty, near), z: toward(c.z, c.tz, near), facing: turnTo(c.facing, c.tf, near), tilt: toward(c.tilt, c.tt, near) })
       if (Math.hypot(c.tx - c.x, c.tz - c.z) > 8) Object.assign(c, { x: c.tx, y: c.ty, z: c.tz, facing: c.tf })
       c.brakeS = Math.max(0, c.brakeS - dt)
-      this.putCar(c)
+      this.putCar(c, dt)
       this.stage.outline(c.model, this.isRunning(c) && Math.hypot(c.x - me.x, c.z - me.z) < CAR_OUTLINE_R ? 'foe' : null)
       this.turnHarm(c, dt)
     }
@@ -3528,7 +3546,7 @@ export class Play {
         z.bar ??= this.word(BAR)
         if (!z.bar.firstChild) z.bar.append(Object.assign(document.createElement('div'), { className: 'h-full bg-red-500' }))
         ;(z.bar.firstChild as HTMLElement).style.width = `${(z.health / zombieOf(z.kind).health) * 100}%`
-        this.setWord(z.bar, z.x, z.y + zombieOf(z.kind).h + 0.2, z.z)
+        this.setWord(z.bar, z.x, (z.drawnY ?? z.y) + zombieOf(z.kind).h + 0.2, z.z)
       } else if (z.bar) z.bar.remove(), (z.bar = null)
     }
     for (const z of [...this.dead]) {
@@ -3555,7 +3573,7 @@ export class Play {
     Object.assign(z, { leftS: GLIDE_S, tx: z.tx + (dx / far) * v * dt, tz: z.tz + (dz / far) * v * dt, tf: Math.atan2(dx, dz) })
   }
   private poseZombie(z: ZombieHere, v: Speed, dt: number) {
-    z.model.position.set(z.x, z.y, z.z)
+    z.model.position.set(z.x, z.under ? z.y : this.standOf(z, dt), z.z)
     this.stage.move(z.model, { facing: z.facing, ...v, stride: z.stride, step: z.deadS === null ? z.step / z.model.scale.y : 0, leap: 0, isAfter: z.isAfter, deadS: z.deadS }, dt)
     this.stage.redden(z.model, z.redS > 0)
   }

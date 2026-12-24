@@ -28,7 +28,7 @@ type Piece = { kind: (typeof PIECES)[number]; /** Drawn with another square: her
 type Box = { x: number; z: number; y: number; w: number; d: number; h: number; tone: number; turn: number; under: [x: number, y: number, z: number] }
 /** A face that lies as it likes, a roof's slope or a wall under it: its corners (x, y, z, and where in its tile each is), and the cell it is there with. */
 type Slope = { tone: number; under: [x: number, y: number, z: number]; at: number[]; uv: number[] }
-export type FineSquare = { /** How high the ground is at its cells' corners (0: not known). */ high: Float32Array | null; tops: Map<number, Patch[]>; pieces: Piece[]; boxes: Box[]; slopes: Slope[] }
+export type FineSquare = { /** How high the ground is at its cells' corners (0: not known). */ high: Float32Array | null; /** The same of the bridges over it, on as few grids as hold them all. */ over?: readonly Float32Array[]; tops: Map<number, Patch[]>; pieces: Piece[]; boxes: Box[]; slopes: Slope[] }
 
 const HAS = { parapet: 1, infill: 2, belt: 4, ground: 8, awning: 16, innerA: 32, innerB: 64, solid: 128 }
 const STEP = 80
@@ -41,9 +41,13 @@ export function readFine(b: Uint8Array): FineSquare | null {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength)
   let i = 1
   let high: Float32Array | null = null
-  if (b[0]) {
-    high = Float32Array.from({ length: (CHUNK + 1) ** 2 }, (_, j) => v.getUint16(i + j * 2, true) / 256)
+  const over: Float32Array[] = []
+  for (let bit = 0; bit < 8; bit++) {
+    if (!(b[0] & (1 << bit))) continue
+    const grid = Float32Array.from({ length: (CHUNK + 1) ** 2 }, (_, j) => v.getUint16(i + j * 2, true) / 256)
     i += (CHUNK + 1) ** 2 * 2
+    if (bit) over.push(grid)
+    else high = grid
   }
   const count = () => v.getUint16((i += 2) - 2, true)
   const tops = new Map<number, Patch[]>()
@@ -79,27 +83,73 @@ export function readFine(b: Uint8Array): FineSquare | null {
     }
     return slope
   })
-  return { high, tops, pieces, boxes, slopes }
+  return { high, over, tops, pieces, boxes, slopes }
+}
+
+/** How far the middle of a cell's top may be drawn from its own height (m), for the surface there to be its. */
+const OFF_MOST = 0.6
+/** The same at an edge of a cell of the square beside, of which only that edge is known. */
+const OFF_EDGE = 1
+
+/** The surfaces of a square, as its cells' corners have them: the ground, and the bridges over it. */
+const gridsOf = (square: FineSquare) => (square.high ? [square.high, ...(square.over ?? [])] : (square.over ?? []))
+const knownAt = (grid: Float32Array, i: number, k: number) => (i >= 0 && k >= 0 && i <= CHUNK && k <= CHUNK ? grid[i * (CHUNK + 1) + k] : 0)
+
+/** How high a cell (i, k) is drawn at a place over it, or a little beside it; a corner that is not known (beside what is flat) is `y` high. */
+function heightOn(grid: Float32Array, i: number, k: number, x: number, z: number, y: number) {
+  const of = (i: number, k: number, isSure: boolean) => {
+    const [u, w] = [Math.max(0, Math.min(1, x - i)), Math.max(0, Math.min(1, z - k))]
+    let sum = 0
+    for (const [a, b, share] of [[0, 0, (1 - u) * (1 - w)], [1, 0, u * (1 - w)], [0, 1, (1 - u) * w], [1, 1, u * w]]) {
+      if (share < 1e-6) continue
+      const corner = knownAt(grid, i + a, k + b)
+      if (!corner && isSure) return null
+      sum += (corner || y) * share
+    }
+    return sum
+  }
+  // (What lies over its edge lies on the cell beside it, where that is of one surface with it.)
+  const [ci, ck] = [Math.floor(x), Math.floor(z)]
+  const isBeside = x < i || z < k || x > i + 1 || z > k + 1
+  return (isBeside ? of(ci, ck, true) : null) ?? of(i, k, false)!
+}
+
+/** The surface that a cell's top at `y` is of; null: none is known there. */
+function surfaceOf(square: FineSquare, i: number, k: number, y: number) {
+  let best: { grid: Float32Array; off: number } | null = null
+  for (const grid of gridsOf(square)) {
+    const corners = [knownAt(grid, i, k), knownAt(grid, i + 1, k), knownAt(grid, i, k + 1), knownAt(grid, i + 1, k + 1)].filter((h) => h)
+    if (!corners.length) continue
+    const off = Math.abs(corners.reduce((a, b) => a + b, 0) + y * (4 - corners.length) - y * 4) / 4
+    if (off <= OFF_MOST && (!best || off < best.off)) best = { grid, off }
+  }
+  return best?.grid ?? null
 }
 
 /**
- * How high the ground is at a place in a square (from its corner), as it slopes; null where that is not known. On the
- * edge of a cell only that edge's own ends count, so that the cells on both its sides, of another square too, say the same.
- * A corner that is not known (beside what is flat) is `y` high, if that is told.
+ * How high a cell's top is drawn at a place in a square (from its corner), where the cell has it at `y`; null where no
+ * slope of it is known. `of`: which cell's, where the place lies on its edge or beside it. Two cells of one surface say
+ * the same along the edge between them, those of another square too.
  */
-export function slopeAt(square: FineSquare | null, x: number, z: number, y = 0): number | null {
-  if (!square?.high) return null
-  const [cx, cz] = [Math.max(0, Math.min(CHUNK, x)), Math.max(0, Math.min(CHUNK, z))]
-  const [i, k] = [Math.min(CHUNK - 1, Math.floor(cx)), Math.min(CHUNK - 1, Math.floor(cz))]
-  const [u, w] = [cx - i, cz - k]
-  let sum = 0
-  for (const [a, b, share] of [[0, 0, (1 - u) * (1 - w)], [1, 0, u * (1 - w)], [0, 1, (1 - u) * w], [1, 1, u * w]]) {
-    if (share < 1e-6) continue
-    const corner = square.high[(i + a) * (CHUNK + 1) + k + b] || y
-    if (!corner) return null
-    sum += corner * share
+export function slopeAt(square: FineSquare | null, x: number, z: number, y: number, of: readonly [number, number] = [Math.floor(x), Math.floor(z)]): number | null {
+  if (!square) return null
+  const [i, k] = of
+  if (i >= 0 && k >= 0 && i < CHUNK && k < CHUNK) {
+    const grid = surfaceOf(square, i, k, y)
+    return grid && heightOn(grid, i, k, x, z, y)
   }
-  return sum
+  let best: number | null = null
+  for (const grid of gridsOf(square)) {
+    const at = heightOn(grid, Math.max(0, Math.min(CHUNK - 1, i)), Math.max(0, Math.min(CHUNK - 1, k)), Math.max(0, Math.min(CHUNK, x)), Math.max(0, Math.min(CHUNK, z)), y)
+    if (at !== y && Math.abs(at - y) <= OFF_EDGE && (best === null || Math.abs(at - y) < Math.abs(best - y))) best = at
+  }
+  return best
+}
+/** How high the ground lies in the middle of a cell of a square; null: not known. */
+export function middleOf(square: FineSquare | null, i: number, k: number): number | null {
+  if (!square?.high) return null
+  const corners = [knownAt(square.high, i, k), knownAt(square.high, i + 1, k), knownAt(square.high, i, k + 1), knownAt(square.high, i + 1, k + 1)]
+  return corners.every((h) => h) ? corners.reduce((a, b) => a + b, 0) / 4 : null
 }
 
 /** How high the ground of a square is as it was made: as most of its corners are, or lower, by a ramp down from it; 0 where none is known. */

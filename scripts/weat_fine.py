@@ -118,6 +118,7 @@ class Fine:
         self.boxes = []
         self.slopes = []
         self.corners = None                # (x, z) of the cells' corners -> height
+        self.over = []                     # the same of the bridges over the ground
 
     # ── Surfaces ──
 
@@ -553,13 +554,13 @@ class Fine:
         out = []
         for c in range(n * n):
             X, Z = c // n * CHUNK, c % n * CHUNK
-            high = self.corners[X:X + CHUNK + 1, Z:Z + CHUNK + 1]
-            has = np.isfinite(high).any()
-            if not (has or tops[c] or pieces[c] or boxes[c] or slopes[c]): out.append(b''); continue
-            b = bytes([1 if has else 0])
-            if has:
+            grids = [(1 << i, g[X:X + CHUNK + 1, Z:Z + CHUNK + 1]) for i, g in enumerate((self.corners, *self.over))]
+            grids = [(bit, g) for bit, g in grids if np.isfinite(g).any()]
+            if not (grids or tops[c] or pieces[c] or boxes[c] or slopes[c]): out.append(b''); continue
+            b = bytes([sum(bit for bit, _ in grids)])
+            for _, g in grids:
                 full = np.zeros((CHUNK + 1, CHUNK + 1))
-                full[:high.shape[0], :high.shape[1]] = np.nan_to_num(high, nan=0)
+                full[:g.shape[0], :g.shape[1]] = np.nan_to_num(g, nan=0)
                 b += np.round(full * 256).astype('<u2').tobytes()
             for part in (tops[c], pieces[c], boxes[c], slopes[c]): b += struct.pack('<H', len(part)) + b''.join(part)
             out.append(b)

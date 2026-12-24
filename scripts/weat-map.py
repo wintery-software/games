@@ -862,7 +862,7 @@ def block(folder):
     """All that is drawn finer than its cells (weat_town.py, and the part told by hand, weat_block.py), laid into the land `make` left in the folder; and the land's file."""
     from scipy import ndimage as nd
     from shapely.geometry import box
-    import weat_block, weat_town, weat_under
+    import weat_block, weat_smooth, weat_town, weat_under
     from weat_fine import Fine
     with open(f'{folder}/land.pickle', 'rb') as f: cells, lines, meta, level = pickle.load(f)
     tools = dict(nd=nd, cell=cell, tree=tree_cell, stairs=stairs, stone=STONE, floor=PALE, lamp=cell('lamp'), tube=cell('lamp', 0, 'slab'))
@@ -873,8 +873,10 @@ def block(folder):
     if IS_FIRST:
         weat_block.make(fine, cells, lines, meta, level, tools, town)
         corners = weat_under.make(fine, cells, lines, meta, level, tools)
-    fine.corners = weat_town.slope_of(level, town['flat'], nd)
+    fine.corners, fine.over = weat_smooth.surfaces(level, town['flat'], town['ways_on'], town['bridges'])
     for (x, z), y in corners.items(): fine.corners[x, z] = y
+    meta.pop('bridgeWalls', None)
+    lines = weat_smooth.draw(fine, cells, lines, level, town['bridges'], town['under'])
     write(cells, lines, {**meta, 'tones': fine.tones.list, 'trims': {k: fine.tones[k] for k in ('glass', 'coping', 'louvre', 'shutter', 'frame', 'metal', 'bronze', 'bay')}}, fine.bytes())
 
 

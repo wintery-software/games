@@ -14,6 +14,7 @@ from shapely import affinity
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.ops import unary_union
 
+import weat_smooth
 from weat_fine import SIZE, coverage, ease, polygons
 from weat_block import ladder, rough, run, strip
 from weat_part import IS_FIRST, IS_PAVED, PAD, PART, risen
@@ -878,6 +879,15 @@ def make(fine, cells, lines, meta, level, tools, town, photo, roof, block):
     round_it(new)
     streets = meta.pop('streets', None)
     if not IS_FIRST: ease(new, streets & ~skip)
+    # (Under a bridge it stays as it is, and so does the bridge.)
+    bridges = weat_smooth.Bridges(town['ways'], town['width_of'], town['WIDE'])
+    new[bridges.under] = level[bridges.under]
+    bridges.find(cells, level, skip)
+    keep = streets.copy() if streets is not None else np.zeros_like(skip)
+    for g in [g for t, g, _ in town['ways'] if t.get('railway') == 'rail' and not t.get('bridge')]:
+        q, a = coverage(g.buffer(3), 4)
+        keep[q] |= a >= 0.5
+    bridges.bank(new, skip, keep)
     moved = int((new != level).sum())
     settle(cells, left, meta, level, new, skip)
     say('levelled', moved)
@@ -892,6 +902,7 @@ def make(fine, cells, lines, meta, level, tools, town, photo, roof, block):
     # What the ground is of now, where trees stand in paving: a square of earth with a kerb.
     wholes = [g for g, m in done if not m.get('is_lid')]
     free = ~built & ~skip
+    layers += bridges.low()
     grown = np.isin(cells & 63, (50, 51, 56)).any(2) & free
     hard = unary_union([about['asphalt'], about['walked']])
     shapely.prepare(hard)
@@ -910,14 +921,7 @@ def make(fine, cells, lines, meta, level, tools, town, photo, roof, block):
         c[:max(0, f - 4)], c[max(0, f - 4):f - 1] = tools['stone'], cell('dirt')
         c[f - 1] = v
         if y2 % 2: c[f] = v | 1 << 6
-    # The bridge's own top, its walls and its piers.
-    for x, z, y in np.argwhere(np.isin(cells & 63, (12, 13)) & (cells >> 11 == 0) & free[..., None]):
-        v = int(cells[x, z, y])
-        if y >= level[x, z] and (v >> 6 & 7) < 2: cells[x, z, y] = tones.cells['road' if (v & 63) == 12 else 'wall'] | (v & 7 << 6)
-    for x0, z0, x1, z1, y in meta.pop('bridgeWalls', []):
-        x, z = (x0 + x1) / 2, (z0 + z1) / 2
-        under = math.ceil(y) - 1
-        if cells[math.floor(x), math.floor(z), under]: fine.box(x, z, y, math.dist((x0, z0), (x1, z1)) + 0.06, 0.3, 1.0, 'wall', math.atan2(z1 - z0, x1 - x0), (math.floor(x), under, math.floor(z)))
+    about['under'] = [(g, town['width_of'](t)) for t, g in about['roads']] + [(g, 5) for t, g, _ in town['ways'] if t.get('railway') == 'rail' and not t.get('bridge')]
     # (What stands in the air stands on what is under it now, or is gone.)
     for x, z in np.argwhere(built):
         c = cells[x, z]
@@ -932,21 +936,10 @@ def make(fine, cells, lines, meta, level, tools, town, photo, roof, block):
     meta['roads'] = [p for p in meta['roads'] if not built[p[0], p[1]] and not cells[p[0], p[1], math.ceil(level[p[0], p[1]]):math.ceil(level[p[0], p[1]]) + 3].any()]
     for t in meta['tablets']: assert cells[t['x'], t['z'], t['y']] & 63 == 43, t
     say('cars gone', gone, 'lines left', len(lines))
-    return dict(layers=layers, paint=paint, flat=flat, built=built)
-
-def slope_of(level, flat, nd):
-    """How high the ground is at the corners of its cells: a slope from one height to the next; what is `flat` keeps its edge."""
-    # (Where it falls a whole step or more, by a wall or into a ramp dug down, it does not slope.)
-    far = nd.maximum_filter(level, 3) - nd.minimum_filter(level, 3)
-    from_ = np.where(flat | (far >= 1.5), np.nan, level)
-    keep = np.isfinite(from_)
-    soft = nd.gaussian_filter(np.where(keep, level, 0), 1.1) / np.maximum(1e-6, nd.gaussian_filter(keep.astype(float), 1.1))
-    P = np.pad(np.where(keep, soft, np.nan), 1, mode='edge')
-    import warnings
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore')
-        high = np.nanmean(np.stack([P[:-1, :-1], P[1:, :-1], P[:-1, 1:], P[1:, 1:]]), 0)
-    # (No corner of what is flat slopes away with the ground beside it.)
-    F = np.pad(flat, 1)
-    high[F[:-1, :-1] | F[1:, :-1] | F[:-1, 1:] | F[1:, 1:]] = np.nan
-    return high
+    on = streets.copy() if streets is not None else np.zeros_like(skip)
+    # (Rails go on evenly from their bridges too.)
+    for g in [g for t, g, _ in town['ways'] if t.get('railway') == 'rail' and not t.get('bridge') and not t.get('tunnel')]:
+        q, a = coverage(g.buffer(2.3), 4)
+        on[q] |= a >= 0.5
+    on |= bridges.under & ~built
+    return dict(layers=layers, paint=paint, flat=flat, built=built, bridges=bridges, ways_on=on & ~flat, under=about['under'])

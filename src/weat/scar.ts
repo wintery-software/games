@@ -5,7 +5,7 @@
 //
 // However many explosions there are, there is no more to keep, and no pit is deeper than PIT_MOST.
 
-import { slopeAt, type FineSquare } from './fine'
+import { middleOf, type FineSquare } from './fine'
 import { CHUNK, chunkOf, cornerOf, HEIGHT, inChunk, isInside } from './grid'
 import { cellOf, heightOf, isCar, isMaterial, isPlant, isTree, kindOf, toneOf } from './kinds'
 import { noise, type Land } from './land'
@@ -88,7 +88,7 @@ export function groundIn(cells: Uint16Array, fine: FineSquare | null, x: number,
   if (!n) return 0
   const top = n - 1 + heightOf(cells[column + n - 1])
   if (!fine) return n
-  const made = slopeAt(fine, x + 0.5, z + 0.5)
+  const made = middleOf(fine, x, z)
   return toneOf(cells[column + n - 1]) && (made === null || Math.abs(made - top) < OFF_MOST) ? n : 0
 }
 /** The ground's cells in a column so much lower: `made`, as they were. */

@@ -61,8 +61,8 @@ const CROWN_AT = 0.6
 
 /** The land's tones, and those among them a building's own parts are in. */
 export type Tones = { all: readonly Tone[]; trims: Trims }
-/** (The ground slopes from one height to the next, so much at most.) */
-const SLOPE_MOST = 0.55
+/** Ground goes on from one cell to the next where the next is no more than so much higher or lower (m): more is a wall. */
+const GOES_ON = 1.75
 
 type Asked = [grid: Grid, c: number, lines?: readonly Line[], fine?: FineSquare | null, tones?: Tones | null, made?: Omit<Made, 'get'> | null, stands?: readonly Stand[], grime?: Grime | null]
 
@@ -140,11 +140,8 @@ export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = nul
       }
     }
   yield
-  /** How high the ground is drawn at a place, where a cell's top is at `y`. */
-  const slope = (x: number, z: number, y: number) => {
-    const at = slopeAt(fine, x - x0, z - z0, y)
-    return (at !== null && Math.abs(at - y) <= SLOPE_MOST ? at : y) - lowerBy(x, z)
-  }
+  /** How high the ground is drawn at a place, where the top of its cell is at `y`; `ofX` and `ofZ`: the cell, for a place on its edge. */
+  const slope = (x: number, z: number, y: number, ofX = Math.floor(x), ofZ = Math.floor(z)) => (slopeAt(fine, x - x0, z - z0, y, [ofX - x0, ofZ - z0]) ?? y) - lowerBy(x, z)
   /** Where a thing's foot is drawn: on the slope of finely drawn ground, or on half a cube. */
   const footOf = (cell: number, x: number, y: number, z: number) => {
     let down = 1
@@ -152,18 +149,26 @@ export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = nul
     const under = get(x, y - down, z)
     return toneOf(under) ? slope(x + 0.5, z + 0.5, y - down + heightOf(under)) + down - 1 : y - sinkOf(cell, (n) => get(x, y - n, z))
   }
-  /** Whether the ground goes on from a top at `y` to the one beside it, a half step up or down. */
-  const isGoingOn = (x: number, y: number, z: number, bx: number, bz: number) => {
-    if (!fine?.high || slopeAt(fine, x + 0.5 - x0, z + 0.5 - z0) === null || Math.abs(slopeAt(fine, x + 0.5 - x0, z + 0.5 - z0)! - y) > SLOPE_MOST) return false
-    for (const top of [y, y - 0.5]) {
-      const cell = get(bx, Math.ceil(top) - 1, bz)
-      if (!toneOf(cell) || heightOf(cell) !== top - Math.ceil(top) + 1 || !(isCube(cell) || isTiledSlab(cell))) continue
-      // (Only where the two are drawn at one height all along their edge.)
-      const [ex, ez] = [Math.max(x, bx), Math.max(z, bz)]
-      const far = x === bx ? [ex + 1, ez] : [ex, ez + 1]
-      return Math.abs(slope(ex, ez, y) - slope(ex, ez, top)) < 0.01 && Math.abs(slope(far[0], far[1], y) - slope(far[0], far[1], top)) < 0.01
+  const isGround = (cell: number) => !!toneOf(cell) && (isCube(cell) || isTiledSlab(cell))
+  /** The top a cell's column goes up to from it, open above, and that it is this cell's own; null: it goes on up, as a wall does. */
+  const topOver = (x: number, y: number, z: number) => {
+    for (let up = y; up <= y + 2; up++) {
+      const above = get(x, up + 1, z)
+      if (isGround(above)) continue
+      return above && !hasModel(above) ? null : { y: up + (isTiledSlab(get(x, up, z)) ? 0.5 : 1), isOwn: up === y }
     }
-    return false
+    return null
+  }
+  /** The top beside one at `y` that the ground may go on to, the nearest as high; null: none. */
+  const topBeside = (x: number, y: number, z: number) => {
+    let best: number | null = null
+    for (let i = Math.ceil(y + GOES_ON) - 1; i >= Math.max(0, Math.ceil(y - GOES_ON) - 1); i--) {
+      const cell = get(x, i, z)
+      if (!isGround(cell) || isGround(get(x, i + 1, z))) continue
+      const top = i + (isTiledSlab(cell) ? 0.5 : 1)
+      if (Math.abs(top - y) <= GOES_ON && (best === null || Math.abs(top - y) < Math.abs(best - y))) best = top
+    }
+    return best
   }
   for (let x = x0; x < x0 + CHUNK; x++)
     for (let z = z0; z < z0 + CHUNK; z++) {
@@ -212,22 +217,34 @@ export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = nul
             const k = 0.97 + noise(x * 0.4, z * 0.4 + y * 0.7) * 0.06
             if (!isTop) {
               if (covered && covered[column + y] & (1 << FILE_SIDE[s])) continue
-              if (!isCube(above) && isGoingOn(x, y + high, z, x + side.n[0], z + side.n[2])) continue
-              // (From where the ground before it is drawn, up to where its own top is.)
-              const isOpenAbove = !above || hasModel(above)
-              const isFoot = !beside && toneOf(get(x + side.n[0], y - 1, z + side.n[2]))
-              // (Lower, where an explosion has taken it down.)
-              const heightAt = (px: number, pz: number, up: number) => onIt ? (up ? (isOpenAbove ? slope(px, pz, y + high) : y + high) : Math.min(y, slope(px, pz, y))) : (up ? (isOpenAbove ? Math.max(y, slope(px, pz, y + high)) : y + high) : isFoot ? Math.min(y, slope(px, pz, y)) : y)
-              face(side.at.flatMap((p) => [x + p[0], heightAt(x + p[0], z + p[2], p[1]), z + p[2]]), side.n, tone, UV.flat(), variant, k)
+              // (Where the ground goes on to what is beside it, there is no side; elsewhere it is from where that is drawn up to where its own top is.)
+              const [bx, bz] = [x + side.n[0], z + side.n[2]]
+              const own = fine ? topOver(x, y, z) : null
+              const next = own && topBeside(bx, own.y, bz)
+              const ends = [side.at[0], side.at[1]].map((p) => {
+                const [px, pz] = [x + p[0], z + p[2]]
+                return { own: own ? slope(px, pz, own.y, x, z) : null, next: typeof next === 'number' ? slope(px, pz, next, bx, bz) : null }
+              })
+              if (ends.every((e) => e.own !== null && e.next !== null && e.own - e.next < 0.01)) continue
+              const isFoot = !beside && toneOf(get(bx, y - 1, bz))
+              const [low, top] = [ends.map((e, i) => Math.min(y, isFoot ? slope(x + side.at[i][0], z + side.at[i][2], y, bx, bz) : y, e.next ?? y)), ends.map((e) => (e.own === null ? y + high : own!.isOwn ? e.own : Math.min(y + high, e.own)))]
+              if (top.every((t, i) => t <= low[i])) continue
+              const heights = [low[0], low[1], Math.max(top[1], low[1]), Math.max(top[0], low[0])]
+              face(side.at.flatMap((p, i) => [x + p[0], heights[i], z + p[2]]), side.n, tone, UV.flat(), variant, k)
               continue
             }
             const patches = fine?.tops.get(topKey(x, z, y + high))
             const whole = [0, 1, 1, 1, 1, 0, 0, 0]
+            // (The way it faces, as it slopes.)
+            const [h00, h10, h01, h11] = [slope(x, z, y + high, x, z), slope(x + 1, z, y + high, x, z), slope(x, z + 1, y + high, x, z), slope(x + 1, z + 1, y + high, x, z)]
+            const [gx, gz] = [(h10 + h11 - h00 - h01) / 2, (h01 + h11 - h00 - h10) / 2]
+            const l = Math.hypot(gx, 1, gz)
+            const lies = [-gx / l, 1 / l, -gz / l] as const
             const top = (at: number[], t: Tone, over: number) => {
               const m = at.length / 2
               for (let i = 1; i < m - 1; i += 2) {
                 const corners = [0, i, i + 1, Math.min(i + 2, m - 1)]
-                face(corners.flatMap((j) => [x + at[j * 2], slope(x + at[j * 2], z + at[j * 2 + 1], y + high) + over, z + at[j * 2 + 1]]), [0, 1, 0], t, corners.flatMap((j) => [Math.max(0, Math.min(1, at[j * 2])), Math.max(0, Math.min(1, 1 - at[j * 2 + 1]))]), variant, k)
+                face(corners.flatMap((j) => [x + at[j * 2], slope(x + at[j * 2], z + at[j * 2 + 1], y + high, x, z) + over, z + at[j * 2 + 1]]), lies, t, corners.flatMap((j) => [Math.max(0, Math.min(1, at[j * 2])), Math.max(0, Math.min(1, 1 - at[j * 2 + 1]))]), variant, k)
               }
             }
             if (!patches?.some((p) => !p.isPaint)) top(whole, tone, 0)
@@ -339,7 +356,7 @@ function grow(b: Builder, x: number, y: number, z: number, isDry: boolean) {
 
 const PAINTS = { white: '#e4e4dc', yellow: '#e0ab35', blue: '#4d7fb8' }
 /** A line on the ground, so long as the ground it was painted on is there, and nothing stands on it. */
-function paint(b: Builder, l: Line, x0: number, z0: number, get: Grid['get'], slope: (x: number, z: number, y: number) => number, lowerBy: (x: number, z: number) => number) {
+function paint(b: Builder, l: Line, x0: number, z0: number, get: Grid['get'], slope: (x: number, z: number, y: number, ofX?: number, ofZ?: number) => number, lowerBy: (x: number, z: number) => number) {
   const [x, z] = [(l.x0 + l.x1) / 2, (l.z0 + l.z1) / 2]
   const [X, Z] = [x0 + Math.min(CHUNK - 1, Math.floor(x)), z0 + Math.min(CHUNK - 1, Math.floor(z))]
   const under = Math.ceil(l.y) - 1
@@ -351,7 +368,9 @@ function paint(b: Builder, l: Line, x0: number, z0: number, get: Grid['get'], sl
   const isTrack = l.kind === 'rail' || l.kind === 'sleeper'
   if (deep > BROKEN_DEEP && !isTrack) return
   const y = slope(x0 + x, z0 + z, l.y) + (isTrack ? deep : 0)
-  if (l.kind === 'rail') b.part('box', '#8d8078', x0 + x, y + 0.16, z0 + z, l.w, 0.14, far, 0, way, 0, 0, 0)
+  // (A rail goes up as what it lies on does.)
+  const rise = l.kind === 'rail' ? Math.atan2(slope(x0 + l.x1, z0 + l.z1, l.y, X, Z) - slope(x0 + l.x0, z0 + l.z0, l.y, X, Z), far) : 0
+  if (l.kind === 'rail') b.in(x0 + x, y + 0.16, z0 + z, way, () => b.part('box', '#8d8078', 0, 0, 0, l.w, 0.14, far / Math.cos(rise), -rise, 0, 0, 0, 0))
   else if (l.kind === 'sleeper') b.part('box', '#8b8378', x0 + x, y + 0.04, z0 + z, l.w, 0.12, far, 0, way)
   else b.part('flat', PAINTS[l.kind], x0 + x, y + 0.012, z0 + z, l.w, 1, far, 0, way, 0, 0, 0.03)
 }
