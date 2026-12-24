@@ -36,6 +36,7 @@ export const GUN_FIELD_GROUPS = [
     name: '精准与距离',
     fields: {
       spreadDeg: own('spreadDeg', { name: '散布', unit: '度', min: 0, max: 45 }),
+      airMiss: own('airMiss', { name: '空中未命中率', isShare: true, unit: '%', min: 0, max: 1 }),
       range: own('range', { name: '机械瞄具射程', unit: '米', min: 1, max: 5000 }),
       rangeMost: own('rangeMost', { name: '最大射程', unit: '米', min: 1, max: 5000 }),
     },

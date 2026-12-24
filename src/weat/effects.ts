@@ -144,12 +144,12 @@ export class Effects {
   fall(x: number, y: number, z: number) {
     for (let i = 0; i < 26; i++) this.chip(WOUND[i % 3], x + (Math.random() - 0.5) * 0.3, y + 0.8 + Math.random() * 0.5, z + (Math.random() - 0.5) * 0.3, 2.4, y)
   }
-  /** A body comes down, its middle here: a little dust, out from round it. */
-  thud(x: number, y: number, z: number) {
-    for (let i = 0; i < 12; i++) {
-      const a = ((i + Math.random()) / 12) * Math.PI * 2
+  /** A body comes down, its middle here: a little dust, out from round it; `k` times as much of it. */
+  thud(x: number, y: number, z: number, k = 1) {
+    for (let i = 0; i < 12 * k; i++) {
+      const a = ((i + Math.random()) / (12 * k)) * Math.PI * 2
       const r = 0.55 + Math.random() * 0.25
-      this.puff(false, x + Math.cos(a) * r, y + 0.03, z + Math.sin(a) * r, 0.5, 0.035 + Math.random() * 0.035, 0.3 + Math.random() * 0.15, '#7d7364')
+      this.puff(false, x + Math.cos(a) * r, y + 0.03, z + Math.sin(a) * r, 0.5 * k, (0.035 + Math.random() * 0.035) * k, 0.3 + Math.random() * 0.15, '#7d7364')
     }
   }
   /** One of all there is that is not there till something happens, at once. */
