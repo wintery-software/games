@@ -138,14 +138,26 @@ export class Windows {
     this.alerts += is ? 1 : -1
     this.tell()
   }
+  /** That press of Escape has been put to use. */
+  took(e: Event) {
+    this.escaped = e
+  }
   /** Whether a press of Escape is to shut this one. Every open window asks: one press shuts one thing. */
   isEscaped(w: FloatingWindow, e: Event) {
-    if (this.escaped === e) return false
+    // (Held down, it is one press.)
+    if (this.escaped === e || (e as KeyboardEvent).repeat) return false
     const field = (e.target as Element | null)?.closest?.(FIELDS)
     if (this.isBlocked || (field && !w.el?.contains(field)) || w !== this.open.at(-1)) return false
     this.escaped = e
     return !this.onEscape()
   }
+}
+
+/** Whether a press of Escape is the game's own: no window is there for it to shut. (Asked before they hear of it; one that the game then opens is not shut by the same press.) */
+export function isEscapeLeft(windows: Windows, e: KeyboardEvent) {
+  if (windows.all.length || windows.isBlocked) return false
+  windows.took(e)
+  return true
 }
 
 type Floats = { windows: Windows; places: Readonly<Record<Name, Point>> }

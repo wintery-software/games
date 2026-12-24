@@ -2666,6 +2666,13 @@ export class Play {
   answer(id: string, isYes: boolean) {
     this.link.send({ t: 'answer', id, isYes })
   }
+  /** Stuck: to be put somewhere safe close by, if the server will. */
+  unstick() {
+    this.link.send({ t: 'unstick' })
+  }
+  endLife() {
+    this.link.send({ t: 'endLife' })
+  }
   quitTeam() {
     this.link.send({ t: 'quitTeam' })
   }
