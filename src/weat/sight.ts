@@ -5,8 +5,8 @@ import type { Grid } from './grid'
 import { cellOf } from './kinds'
 import { FLOOR_Y, originOf, partsOf, type RoomPlan } from './rooms'
 
-/** The cells a look goes through. */
-export type Sight = Pick<Grid, 'get'>
+/** What a look goes through: its cells, and, out on the land, what stands there as it is drawn (shot.ts). */
+export type Sight = Pick<Grid, 'get'> & Partial<Pick<Grid, 'metIn' | 'wallBefore' | 'carsNear' | 'planesNear'>>
 
 /** A low thing is no higher than this (cells, from the floor). */
 const LOW_H = 1

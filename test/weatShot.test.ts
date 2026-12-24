@@ -2,13 +2,17 @@ import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { World } from '@/weat/game'
 import { newStack } from '@/weat/gear'
-import { HEIGHT } from '@/weat/grid'
 import { GUNS, STRAY_RUN, STRAY_WALK, type GunKind } from '@/weat/guns'
 import type { News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import { carInWay, MUZZLE_H, wayOfShot, wayToCar } from '@/weat/shot'
 import { strayNow } from '@/weat/stats'
 import { zombieOf } from '@/weat/zombies'
+import { Grid, HEIGHT } from '@/weat/grid'
+import { isTree, kindOf } from '@/weat/kinds'
+import { solidsOf } from '@/weat/solids'
+import { survivorsLand } from '@/weat/shut'
+import { wholeLand } from './weatWholeLand'
 import { VILLAGE } from './weatVillage'
 
 let sandbox: Sandbox
@@ -87,5 +91,51 @@ describe('where a shot is shown to go', () => {
     const met = carInWay([car, { ...car, x: 14, z: 24 }], { ...p, y: p.y + MUZZLE_H }, Math.sin(facing), Math.cos(facing), rise, 30)
     expect(met?.car).toBe(car)
     expect(met?.at.far).toBeLessThan(Math.hypot(6, 6))
+  })
+})
+
+describe('on the real land a shot ends at what is in its way, as that is drawn, and strikes no one behind it', async () => {
+  const land = survivorsLand(await wholeLand())
+  const solids = solidsOf(land)
+  const grid = new Grid(land.chunk, solids)
+  /** From `far` off, over level ground with nothing else on it, at what stands at (x, z), with someone as far behind it: where it ends, and whom it strikes. */
+  const at = (x: number, z: number, y: number, far: number, h = 1.7) => {
+    const all = []
+    for (let k = 0; k < 16; k++) {
+      const facing = (k * Math.PI) / 8
+      const [fx, fz] = [Math.sin(facing), Math.cos(facing)]
+      const p = { x: x - fx * far, y, z: z - fz * far }
+      if (Math.abs(grid.floorUnder(p.x, p.z, y + 0.6) - y) > 0.01) continue
+      const { end, struck } = wayOfShot(grid, p, facing, 0, { range: 60, through: 1 }, [{ at: { x: x + fx * far, y, z: z + fz * far }, h }], () => null)
+      all.push({ far: Math.hypot(end.x - p.x, end.z - p.z), struck: struck.length })
+    }
+    return all
+  }
+  test('at a trunk, a parked car, and what a war has left', () => {
+    let [trunks, cars, stands] = [0, 0, 0]
+    for (let x = 400; x < 700; x++)
+      for (let z = 400; z < 700; z++) {
+        const top = grid.floorUnder(x + 0.5, z + 0.5, HEIGHT)
+        if (isTree(kindOf(grid.get(x, top - 1, z)))) {
+          const y = grid.floorUnder(x + 0.5, z + 0.5, top - 1)
+          for (const { far, struck } of at(x + 0.5, z + 0.5, y, 3)) trunks++, expect(struck).toBe(0), expect(far).toBeLessThan(3)
+        }
+        for (const s of solids.at(x, z)) {
+          const isTall = !s.isWire && Math.floor(s.x) === x && Math.floor(s.z) === z && s.top > s.y + 1.5 && Math.min(s.w, s.d) > 0.1 && Math.max(s.w, s.d) < 4
+          // (With what it stands on dug away, it is gone.)
+          if (isTall && grid.isBlocked(s.x - 0.01, s.y + 1.1, s.z - 0.01, s.x + 0.01, s.y + 1.3, s.z + 0.01)) for (const { far, struck } of at(s.x, s.z, s.y, 5)) stands++, expect(struck).toBe(0), expect(far).toBeLessThan(5)
+        }
+      }
+    for (const car of grid.carsNear(400, 400, 700, 700)) for (const { far, struck } of at(car.x, car.z, car.y, 5)) cars++, expect(struck).toBe(0), expect(far).toBeLessThan(5)
+    for (const n of [trunks, cars, stands]) expect(n).toBeGreaterThan(50)
+  })
+  test('where someone low is hidden by what a level shot would go over, it ends there and not beyond', () => {
+    const flat = new Grid()
+    for (let x = 0; x < 16; x++) for (let z = 0; z < 32; z++) flat.set(x, 0, z, 1)
+    for (let x = 0; x < 16; x++) flat.set(x, 1, 12, 1)
+    const { end, struck } = wayOfShot(flat, { x: 8, y: 1, z: 5 }, 0, 0, { range: 25, through: 1 }, [{ at: { x: 8, y: 1, z: 13.6 }, h: 0.6 }], () => null)
+    expect(struck).toHaveLength(0)
+    expect(end.z).toBeGreaterThan(11.99)
+    expect(end.z).toBeLessThan(13.01)
   })
 })
