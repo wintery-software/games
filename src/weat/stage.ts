@@ -28,7 +28,7 @@ import { type Grain, grained } from './grain'
 import { CHUNK, chunkOf, cornerOf, HEIGHT, isInside, isLand, squaresIn, type Grid } from './grid'
 import { figureOf, FOREARM_L, type Bones, type Build } from './figure'
 import type { Pose } from './falling'
-import { GEAR_KINDS, type GearKind } from './gear'
+import { GEAR, GEAR_KINDS, type GearKind } from './gear'
 import type { DropKind, HeldKind } from './net'
 import { gearModel, isLong } from './gearModel'
 import type { Gender } from './gender'
@@ -1581,8 +1581,8 @@ export class Stage {
   /** As it is pictured: a weapon across it, from the lower left. */
   private posed(kind: GearKind): Sitter {
     const mesh = new T.Mesh(this.gearGeometry(kind), this.material)
-    // (Its flat side to the eye, then leaning in the picture's own plane.)
-    const turn = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), isLong(kind) ? -Math.PI / 4 : Math.PI / 8)
+    // (Its flat side to the eye, a gun's sights up, then leaning in the picture's own plane.)
+    const turn = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), GEAR[kind].is === 'gun' ? (Math.PI * 3) / 4 : isLong(kind) ? -Math.PI / 4 : Math.PI / 8)
     if (isLong(kind)) turn.premultiply(new T.Quaternion().setFromAxisAngle(ITEM_VIEW, -Math.PI / 4))
     mesh.quaternion.copy(turn)
     mesh.updateMatrixWorld()

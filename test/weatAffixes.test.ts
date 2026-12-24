@@ -7,7 +7,7 @@ import { type Player, World } from '@/weat/game'
 import { addTo, GEAR_KINDS, gearIn, gearOf, kgOf, newStack, PACK_SLOTS, swingCost, type Food, type Pack, type Stack, type Weapon } from '@/weat/gear'
 import { gainOf, toldOf } from '@/weat/gains'
 import { HEIGHT } from '@/weat/grid'
-import type { Gun } from '@/weat/guns'
+import { GUNS, type Gun } from '@/weat/guns'
 import type { CookShows } from '@/weat/home'
 import type { FromWorld, News } from '@/weat/net'
 import { renewAffixes } from '@/weat/oldAffixes'
@@ -44,16 +44,16 @@ describe('an affix', () => {
     expect(weapon('rustproof', 0.5).hits).toBe(bat.hits * 1.5)
     expect(swingCost(weapon('dampedGrip', -0.3))).toBeCloseTo(swingCost(bat) - 0.12)
     // The drum: at its best and at its worst.
-    expect(gun('drum', 1)).toMatchObject({ holds: 30, kg: 0.9, spreadDeg: 3.45, reloadS: 1.96 })
-    expect(gun('drum', 0.6)).toMatchObject({ holds: 24, kg: 1.01, spreadDeg: 3.75 })
+    expect(gun('drum', 1)).toMatchObject({ holds: 30, kg: 0.8, spreadDeg: 3.45, reloadS: 1.96 })
+    expect(gun('drum', 0.6)).toMatchObject({ holds: 24, kg: 0.9, spreadDeg: 3.75 })
     expect(gun('suppressor', -0.5).heard).toBe(pistol.heard / 2)
     expect((gearIn(withOne('ak47', 'piercing', 0.2)) as Gun).through).toBe(3)
     // What it does to the weight is in what one carries.
-    expect(kgOf([withOne('ak47', 'drum', 0.6)])).toBeCloseTo(3.6 * 1.35)
+    expect(kgOf([withOne('ak47', 'drum', 0.6)])).toBeCloseTo(GUNS.ak47.kg * 1.35)
   })
   test('is told as what each thing it does comes to, and whether that is for the worse', () => {
     const told = (kind: Stack['kind'], id: Affix['id'], by: number, q?: Stack['q']) => toldOf(id, by, withOne(kind, id, by, q)).map((t) => `${t.text}${t.gain && ` (${t.gain})`}${t.isWorse ? ' !' : ''}`)
-    expect(told('ar15', 'drum', 1)).toEqual(['装弹量 +100% (+30)', '重量 +20% (+0.58) !', '散布 +15% (+0.21°) !', '装填时间 +15% (+0.3) !'])
+    expect(told('ar15', 'drum', 1)).toEqual(['装弹量 +100% (+30)', '重量 +20% (+0.65) !', '散布 +15% (+0.21°) !', '装填时间 +15% (+0.3) !'])
     expect(told('shotgun', 'hotLoad', 0.18)[0]).toBe('伤害 +18% (+6\u00a0×\u00a08)')
     expect(told('pistol', 'matchTrigger', 0.12)).toEqual(['射速 +12% (+0.4)', '暴击几率 +6%'])
     expect(told('ak47', 'piercing', 0.1)).toEqual(['射程 +10% (+3)', '穿透 +1', '击退 −30% (−0.27) !'])

@@ -26,6 +26,7 @@ import {
 import { isoBase64URL, isoUint8Array } from '@simplewebauthn/server/helpers'
 
 import { NAME_MAX, USERNAME } from '../src/shared/account'
+import { SYSTEM_ID } from './system'
 
 export interface AuthEnv {
   DB: D1Database
@@ -63,7 +64,7 @@ function random(bytes: number) {
   return Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-async function sha256(s: string) {
+export async function sha256(s: string) {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))
   return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, '0')).join('')
 }
@@ -106,9 +107,6 @@ export function cleanName(raw: unknown) {
   return n >= 1 && n <= NAME_MAX ? name : null
 }
 
-/** The site's own, not a person's: on a local server no one signs in as it, or makes an account so named. */
-const SYSTEM_USERNAME = 'system'
-
 /** A username as given, in lowercase; null if it will not do. */
 export function cleanUsername(raw: unknown) {
   const username = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
@@ -118,7 +116,7 @@ export function cleanUsername(raw: unknown) {
 /** The username a new account asks for, or the answer that it will not do or is taken. (The unique column is what keeps two accounts from one.) */
 async function freeUsername(env: AuthEnv, raw: unknown) {
   const username = cleanUsername(raw)
-  if (!username || (env.DEV_ORIGINS && username === SYSTEM_USERNAME)) return bad('username')
+  if (!username) return bad('username')
   const isTaken = await env.DB.prepare('SELECT 1 FROM users WHERE username = ?').bind(username).first()
   return isTaken ? bad('taken', 409) : username
 }
@@ -134,8 +132,9 @@ export async function userOf(request: Request, env: AuthEnv): Promise<User | nul
     .first<User>()
 }
 
-/** Signs the browser in as this account: the cookie to set. */
+/** Signs the browser in as this account: the cookie to set. Every way of signing in ends here, and none is `system`'s (system.ts). */
 async function signIn(origin: string, env: AuthEnv, userId: string) {
+  if (userId === SYSTEM_ID) throw new Error('No one signs in as system')
   const token = random(32)
   await env.DB.prepare('INSERT INTO sessions (hash, user_id, expires_at) VALUES (?, ?, ?)')
     .bind(await sha256(token), userId, now() + SESSION_DAYS * 86400_000)
@@ -191,12 +190,13 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
   if (path === '/api/auth/dev' && request.method === 'POST') {
     if (!env.DEV_ORIGINS) return bad('not found', 404)
     const username = cleanUsername(((await request.json().catch(() => ({}))) as { username?: unknown }).username)
-    if (!username || username === SYSTEM_USERNAME) return bad('username')
+    if (!username) return bad('username')
     const [, found] = await env.DB.batch<User>([
       env.DB.prepare('INSERT INTO users (id, username, name, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (username) DO NOTHING').bind(crypto.randomUUID(), username, username, now()),
       env.DB.prepare(`SELECT ${USER_COLUMNS} FROM users u WHERE u.username = ?`).bind(username),
     ])
     const user = found.results[0]
+    if (user.id === SYSTEM_ID) return bad('username')
     return json({ user }, { headers: { 'Set-Cookie': await signIn(origin, env, user.id) } })
   }
 

@@ -47,7 +47,7 @@ export const PlayerDialog = (props: PlayerProps) => (
 )
 /** The same of one of their team. */
 export const MateDialog = ({ mate, name, play, pictureOf, ...dialog }: MateProps) => (
-  <GlassDialog {...dialog}>
+  <GlassDialog data-window="mate" {...dialog}>
     <GlassDialogContent className={PANEL}>
       <DialogHead title={name} />
       <Screen of={mate} {...{ play, pictureOf }} />

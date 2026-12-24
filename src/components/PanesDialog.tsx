@@ -5,6 +5,7 @@ import { cn } from 'cn'
 
 import { CHOSEN } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
+import { useWindows } from '@/components/FloatingWindow'
 import { GlassButtonGroup, GlassButtonGroupItem, GlassDialog, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
 import { useUprightPhone } from '@/components/layout'
 
@@ -29,9 +30,11 @@ function step(box: HTMLElement, by: number) {
   all[Math.max(0, Math.min(all.length - 1, at + by))]?.focus()
 }
 
-/** `note`: told beside the title. */
-export function PanesDialog({ open, onOpenChange, title, note, sections, deeds = [] }: { open: boolean; onOpenChange: (open: boolean) => void; title: string; note?: ReactNode; sections: PaneSection[]; deeds?: PaneDeed[] }) {
+/** `note`: told beside the title. `name`: by which its place is kept, where it floats (FloatingWindow.tsx). */
+export function PanesDialog({ name, open, onOpenChange, title, note, sections, deeds = [] }: { name?: string; open: boolean; onOpenChange: (open: boolean) => void; title: string; note?: ReactNode; sections: PaneSection[]; deeds?: PaneDeed[] }) {
   const isOnePane = useUprightPhone()
+  /** Over a game that goes on, whose keys stay its own: the focus is not taken. */
+  const isFloating = !!useWindows()
   const [key, setKey] = useState(sections[0].key)
   /** In one pane: whether it is the chosen kind's own, not the kinds'. */
   const [isIn, setIsIn] = useState(false)
@@ -55,7 +58,7 @@ export function PanesDialog({ open, onOpenChange, title, note, sections, deeds =
   const back = () => {
     setIsIn(false)
     // (Out of sight it takes no focus.)
-    requestAnimationFrame(() => toChosen()?.focus())
+    if (!isFloating) requestAnimationFrame(() => toChosen()?.focus())
   }
   const onListKey = (e: KeyboardEvent) => {
     const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
@@ -133,9 +136,9 @@ export function PanesDialog({ open, onOpenChange, title, note, sections, deeds =
   )
 
   return (
-    <GlassDialog open={open} onOpenChange={onOpenChange}>
+    <GlassDialog data-window={name} open={open} onOpenChange={onOpenChange}>
       <GlassDialogContent
-        initialFocus={toChosen}
+        initialFocus={isFloating ? undefined : toChosen}
         className={cn(
           'flex h-[min(84dvh,640px)] max-h-none w-[min(92vw,840px)] max-w-none flex-col !gap-0 overflow-hidden !p-0 sm:max-w-none landscape-phone:h-[calc(100dvh-1rem)] landscape-phone:w-[min(840px,calc(100vw-2*max(12px,env(safe-area-inset-left),env(safe-area-inset-right))))]',
           // (A dialog opened from it dims it, as the page behind it is: both are the same black.)
@@ -164,7 +167,7 @@ export function PanesDialog({ open, onOpenChange, title, note, sections, deeds =
         ) : (
           <div className="grid min-h-0 flex-1 grid-cols-[208px_1fr] landscape-phone:grid-cols-[192px_1fr]">
             <div className="flex min-h-0 flex-col border-r border-current/10 pt-5 landscape-phone:pt-3">
-              <div className="flex items-baseline justify-between px-6 pb-3 landscape-phone:pb-2">
+              <div data-window-head="" className="flex items-baseline justify-between px-6 pb-3 landscape-phone:pb-2">
                 <GlassDialogTitle>{title}</GlassDialogTitle>
                 {note}
               </div>

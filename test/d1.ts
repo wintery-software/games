@@ -26,7 +26,7 @@ export function d1(db: DatabaseSync) {
     batch: async (all: ReturnType<typeof statement>[]) => {
       db.exec('BEGIN')
       try {
-        const out = all.map((s) => (/^\s*SELECT/i.test(s.sql) ? { results: db.prepare(s.sql).all(...(s.args as never[])) } : (db.prepare(s.sql).run(...(s.args as never[])), { results: [] })))
+        const out = all.map((s) => (/^\s*SELECT|\bRETURNING\b/i.test(s.sql) ? { results: db.prepare(s.sql).all(...(s.args as never[])) } : (db.prepare(s.sql).run(...(s.args as never[])), { results: [] })))
         db.exec('COMMIT')
         return out
       } catch (e) {

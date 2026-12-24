@@ -4,6 +4,7 @@
 
 import type { AmmoKind, GunKind } from './guns'
 import type { Builder } from './model'
+import { ddm4, mcx } from './rifleModel'
 import { MUZZLE_OUT } from './shot'
 
 const BLACK = '#565e67'
@@ -15,7 +16,6 @@ const WALNUT = '#94602f'
 const LAMINATE = '#a8552c'
 const COYOTE = '#b39468'
 const COYOTE_DARK = '#8f7450'
-const TORNADO = '#7c8a94'
 const LENS = '#7fa6c9'
 const DESERT = '#a98f68'
 const OLIVE = '#7d8560'
@@ -135,41 +135,8 @@ export const GUN_MODELS: Record<GunKind, (b: Builder) => void> = {
     b.part('tube', BLACK, 0, 0.75, 0, 0.02, 0.05, 0.02, 0.25)
     b.beam([0.02, 0.09, -0.012], [0.06, 0.09, -0.012], 0.014, STEEL)
   },
-  // (Two tones, a short thick muzzle, a stock that folds with a hole through it, and glass on top.)
-  mcx: (b) => {
-    box(b, 0.05, 0.25, 0.058, COYOTE, -0.05, -0.024)
-    box(b, 0.046, 0.19, 0.045, COYOTE, -0.05, 0.024)
-    box(b, 0.05, 0.085, 0.055, COYOTE, 0.07, 0.048)
-    grip(b, BLACK)
-    magazine(b, 0.112, 0.085, 0.14, 0.03, 0.034, BLACK)
-    box(b, 0.044, 0.035, 0.05, BLACK, -0.085, -0.01)
-    b.beam([0, -0.09, -0.022], [0, -0.33, -0.022], 0.026, BLACK)
-    b.beam([0, -0.075, 0.004], [0, -0.335, 0.085], 0.024, BLACK)
-    box(b, 0.042, 0.03, 0.16, BLACK, -0.355, 0.035)
-    box(b, 0.054, 0.3, 0.06, COYOTE, 0.2, -0.014)
-    for (let y = 0.25; y < 0.47; y += 0.065) box(b, 0.058, 0.04, 0.016, COYOTE_DARK, y, -0.002)
-    box(b, 0.03, 0.54, 0.014, BLACK, -0.045, -0.058)
-    b.tube(BLACK, 0, 0.53, -0.012, 0.014, 0.08)
-    b.tube(BLACK, 0, 0.64, -0.012, 0.03, 0.17)
-    b.tube(BLACK, 0, 0.07, -0.105, 0.026, 0.2)
-    b.tube(BLACK, 0, 0.18, -0.105, 0.034, 0.05)
-    b.tube(LENS, 0, 0.207, -0.105, 0.027, 0.006)
-    for (const y of [0.02, 0.12]) box(b, 0.03, 0.025, 0.04, BLACK, y, -0.077)
-    b.beam([-0.024, 0.0, -0.05], [-0.024, -0.03, -0.05], 0.014, BLACK)
-  },
-  // (Long and slim: a handguard with its row of slots nearly to the muzzle, one rail over all of it, a dot to aim by.)
-  ddm4: (b) => {
-    receiver(b, TORNADO, TORNADO, BLACK)
-    magazine(b, 0.112, 0.08, 0.14, 0.035, 0.032, BLACK)
-    box(b, 0.046, 0.42, 0.054, TORNADO, 0.19, -0.014)
-    for (let y = 0.23; y < 0.58; y += 0.075) box(b, 0.05, 0.05, 0.014, BLACK, y, -0.006), box(b, 0.018, 0.05, 0.057, BLACK, y, -0.013)
-    box(b, 0.026, 0.63, 0.014, BLACK, -0.02, -0.052)
-    b.tube(BLUED, 0, 0.67, -0.014, 0.013, 0.14)
-    b.tube(BLACK, 0, 0.75, -0.014, 0.02, 0.055)
-    dot(b, 0.06, -0.098)
-    for (const y of [-0.02, 0.56]) box(b, 0.022, 0.02, 0.04, BLACK, y, -0.075)
-    b.beam([0, 0.4, 0.015], [0, 0.375, 0.09], 0.036, BLACK)
-  },
+  mcx,
+  ddm4,
   // (All black and bright steel: a slim stock with no wood, a free barrel, a large glass over it.)
   t3x: (b) => {
     b.beam([0, -0.05, 0.03], [0, -0.33, 0.07], 0.058, BLACK)
@@ -395,7 +362,7 @@ const rounds = (b: Builder, c: string, w: number, r: number, h: number, tip: str
   }
 }
 /** How far before whoever holds it a gun's muzzle is (m): any pistol's, any long one's, and those longer or shorter. */
-const MUZZLES: Partial<Record<GunKind, number>> = { vector: 1, m14: 1.35, sr25: 1.35, svd: 1.42, axmc: 1.45, m82: 1.45 }
+const MUZZLES: Partial<Record<GunKind, number>> = { vector: 1, mcx: 1, m14: 1.35, sr25: 1.35, svd: 1.42, axmc: 1.45, m82: 1.45 }
 export const muzzleOf = (kind: GunKind, isLong: boolean) => MUZZLES[kind] ?? MUZZLE_OUT[isLong ? 'long' : 'short']
 export const AMMO_MODELS: Record<AmmoKind, (b: Builder) => void> = {
   rimfireRounds: (b) => rounds(b, '#3b7a57', 0.2, 0.017, 0.11, '#8d9399'),

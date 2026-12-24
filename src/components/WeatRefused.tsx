@@ -18,7 +18,7 @@ const PLACES_STILL = 6
 export function RefusedDialog({ open, onAllowed: onLet, onEnter }: { open: boolean; onAllowed: () => void; onEnter: () => void }) {
   useEffect(() => (open ? onAllowed(onLet) : undefined), [open, onLet])
   return (
-    <GlassDialog open={open}>
+    <GlassDialog alert open={open}>
       <GlassDialogContent className={cn(PANEL_SMALL, 'landscape-phone:w-[min(94vw,680px)] landscape-phone:max-w-none landscape-phone:grid-cols-[auto_1fr] landscape-phone:gap-5')}>
         {open && <Plan />}
         <div className="flex min-w-0 flex-col gap-5">

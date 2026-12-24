@@ -22,6 +22,7 @@ export const placeLook = (isOn: boolean, drag: 'here' | 'elsewhere' | null = nul
 export function keepNoFocus(e: MouseEvent<HTMLElement>) {
   e.preventDefault()
   const dialog = e.currentTarget.closest<HTMLElement>('[role=dialog]')
-  if (dialog) dialog.focus({ preventScroll: true })
+  // (In a window beside the game the keys stay the game's.)
+  if (dialog && dialog.dataset.beside === undefined) dialog.focus({ preventScroll: true })
   else (document.activeElement as HTMLElement | null)?.blur()
 }

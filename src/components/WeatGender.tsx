@@ -14,7 +14,7 @@ const FIGURE_H = 112
 /** Which gender one is, before one is in the world: each as one would look. Closed only by a choice. */
 export function GenderDialog({ open, play, onChoose }: { open: boolean; play: Play; onChoose: (gender: Gender) => void }) {
   return (
-    <GlassDialog open={open}>
+    <GlassDialog alert open={open}>
       <GlassDialogContent className={cn(PANEL_SMALL, 'landscape-phone:max-h-[calc(100dvh-1rem)] landscape-phone:gap-3 landscape-phone:py-3')}>{open && <Choice play={play} onChoose={onChoose} />}</GlassDialogContent>
     </GlassDialog>
   )

@@ -11,7 +11,7 @@ import { comeOut, gateOf, goIn, leaveRoom, roomGate, type Way } from './passage'
 import { isInArea } from './places'
 import { ROOM_ACTS } from './roomActs'
 import type { Paper, PaperInfo } from './range'
-import { cellsFarIn, entryOf, FLOOR_Y, isInReach, isLeaving, originOf, roomChunk, slotAt, type Fixture, type Place, type RoomAt, type RoomPlan } from './rooms'
+import { cellsFarIn, entryOf, FLOOR_Y, isInUse, isLeaving, originOf, roomChunk, slotAt, type Fixture, type Place, type RoomAt, type RoomPlan } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import type { Rest } from './spots'
 import { trunkNear, trunksPlace } from './trunks'
@@ -273,7 +273,7 @@ export class Indoors {
     }
     const plan = planOf(p.inside.place)
     const fixture = plan.fixtures.find((f) => f.id === id)
-    return fixture && isInReach(plan, p.inside.slot, p, fixture, SLACK) ? { fixture, place: placeOfId(p.inside.place)! } : null
+    return fixture && isInUse(plan, p.inside.slot, p, fixture, SLACK) ? { fixture, place: placeOfId(p.inside.place)! } : null
   }
   /** Something done with the thing they are at. */
   act(p: Here, id: unknown, ask: unknown) {

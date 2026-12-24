@@ -7,6 +7,7 @@ import { Popover as PopoverPrimitive } from '@base-ui/react/popover'
 import { toast as sonnerToast } from 'sonner'
 import { cn } from 'cn'
 
+import { AlertRoot, useFloatingWindow, useWindows, WindowContent, WindowRoot } from '@/components/FloatingWindow'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -405,10 +406,26 @@ export function Tip({ content, children, side = 'top', isTapped = true }: { cont
 
 // ---- Dialogs. Held sideways a phone is short: the dialog keeps to the screen, closer to its edges, and scrolls.
 const DIALOG = 'max-h-[calc(100dvh-1rem)] overflow-y-auto landscape-phone:gap-4 landscape-phone:p-4'
-export function GlassDialog({ alert, ...props }: Any) {
-  return <Dialog {...props} />
+// In a game whose dialogs float (FloatingWindow.tsx) each is a window, known by its `data-window`, but for an `alert`.
+export function GlassDialog({ alert, 'data-window': name, ...props }: Any) {
+  const isFloating = !!useWindows()
+  if (!isFloating) return <Dialog {...props} />
+  return alert ? <AlertRoot {...props} /> : <WindowRoot name={name} {...props} />
 }
 export function GlassDialogContent({ children, className = '', dim, tint, blur, optics, inline, ...rest }: Any) {
+  if (useFloatingWindow())
+    return (
+      <WindowContent className={cn(DIALOG, className)} {...rest}>
+        {children}
+      </WindowContent>
+    )
+  return (
+    <HeldDialogContent className={className} {...rest}>
+      {children}
+    </HeldDialogContent>
+  )
+}
+function HeldDialogContent({ children, className, ...rest }: Any) {
   const popup = useRef<HTMLDivElement>(null)
   // (As it opens the dialog has the focus itself, not the first of its buttons, which would be ringed for no reason; one to write in, its field.)
   const firstFocus = () => (popup.current?.querySelector('input, textarea') ? true : popup.current)
@@ -418,7 +435,7 @@ export function GlassDialogContent({ children, className = '', dim, tint, blur, 
     </DialogContent>
   )
 }
-export const GlassDialogTitle = (props: Any) => <DialogTitle {...props} />
+export const GlassDialogTitle = (props: Any) => <DialogTitle data-window-head="" {...props} />
 export const GlassDialogDescription = (props: Any) => <DialogDescription {...props} />
 export function GlassDialogFooter({ stack, className = '', ...rest }: Any) {
   return <DialogFooter className={cn('sm:flex-row', className)} {...rest} />

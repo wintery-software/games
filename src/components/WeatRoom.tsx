@@ -110,7 +110,7 @@ export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture
 /** The first time at a building of flats: whether to live there. */
 export function ClaimDialog({ name, onClaim, onClose }: { name: string | null; onClaim: () => void; onClose: () => void }) {
   return (
-    <GlassDialog open={!!name} onOpenChange={(on) => !on && onClose()}>
+    <GlassDialog data-window="claim" open={!!name} onOpenChange={(on) => !on && onClose()}>
       <GlassDialogContent className={PANEL_SMALL}>
         <div>
           <GlassDialogTitle>认领公寓</GlassDialogTitle>
