@@ -250,7 +250,10 @@ export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target instanceof HTMLElement && e.target.closest('input, textarea, [role=listbox], [role=menu]'))) return
       const s = stage.current
       if (!s) return
+      // (A key held down does its thing again only once the last is over. Kept for its turn, as a press is, its repeats
+      // would pile up and go on after it is let go. Enter: held on a button of the bars, it presses it again and again.)
       const way = KEYS[e.code]
+      if (e.repeat && !s.isStill && (way || ['KeyR', 'KeyQ', 'KeyE', 'Enter'].includes(e.code))) return e.preventDefault()
       if (way) s.stroke(way[0], way[1])
       else if (e.code === 'KeyR') s.restart()
       else if (e.code === 'KeyQ' && now.current.level >= course.turnFrom) s.turn(COUNTERCLOCKWISE)
