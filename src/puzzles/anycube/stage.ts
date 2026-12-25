@@ -85,7 +85,7 @@ const PORTAL_COLORS = ['#38bdf8', '#e879f9']
 /** Where the board's middle is: the pictured part of the screen, CSS px from each edge. */
 export type Insets = { top: number; right: number; bottom: number; left: number }
 
-export type Sound = 'slide' | 'impact' | 'land' | 'fall' | 'burn' | 'win' | 'portal' | 'spring' | 'switch' | 'crack' | 'quake' | 'rise' | 'brake' | 'arrow' | 'seen' | 'turn' | 'appear' | 'tick' | 'tear' | 'emerge' | 'smash'
+export type Sound = 'slide' | 'impact' | 'land' | 'fall' | 'burn' | 'win' | 'portal' | 'spring' | 'switch' | 'crack' | 'quake' | 'rise' | 'brake' | 'arrow' | 'seen' | 'turn' | 'appear' | 'tear' | 'emerge' | 'smash'
 
 export type StageOptions = {
   insets?: () => Insets

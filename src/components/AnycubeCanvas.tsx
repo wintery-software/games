@@ -1,10 +1,10 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 
 import { useSceneCanvas } from '@/components/useSceneCanvas'
 import { hideAmbient } from '@/layouts/ambient'
 import { autoplay } from '@/puzzles/anycube/demo'
 import type { Move } from '@/puzzles/anycube/game'
-import { playSound } from '@/puzzles/anycube/sound'
+import { playSound, prepareSounds } from '@/puzzles/anycube/sound'
 import { type Insets, Stage } from '@/puzzles/anycube/stage'
 
 type Props = {
@@ -27,6 +27,7 @@ export default function AnycubeCanvas({ demo, still, onReady, onMove, onRest, on
   const handlers = useRef({ onMove, onRest, onBegin, insets })
   handlers.current = { onMove, onRest, onBegin, insets }
   const play = useRef<ReturnType<typeof autoplay> | null>(null)
+  useEffect(() => (demo ? undefined : prepareSounds()), [demo])
   const { ref } = useSceneCanvas(
     (canvas) =>
       new Stage(canvas, {
