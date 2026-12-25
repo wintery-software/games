@@ -12,6 +12,7 @@ import { cssPx, isLandscapePhone, useLandscapePhone } from '@/components/layout'
 import { GlassButton, GlassCard, GlassButtonGroup, GlassButtonGroupItem, GlassMenuItem, GlassSelect, GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/kit'
 import { go } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
+import { CLOCKWISE, COUNTERCLOCKWISE } from '@/puzzles/anycube/game'
 import { HINT_ITEM, HINT_PACKS, HINT_PRICE } from '@/puzzles/anycube/hint'
 import { ANYCUBE, type Course, chapterOf, setPlaying, worldAt, worldIn } from '@/puzzles/anycube/courses'
 import { type Lesson, forgetLessons, learned, lessonsAgain, lessonsFor } from '@/puzzles/anycube/lessons'
@@ -252,8 +253,8 @@ export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
       const way = KEYS[e.code]
       if (way) s.stroke(way[0], way[1])
       else if (e.code === 'KeyR') s.restart()
-      else if (e.code === 'KeyQ' && now.current.level >= course.turnFrom) s.turn(-1)
-      else if (e.code === 'KeyE' && now.current.level >= course.turnFrom) s.turn(1)
+      else if (e.code === 'KeyQ' && now.current.level >= course.turnFrom) s.turn(COUNTERCLOCKWISE)
+      else if (e.code === 'KeyE' && now.current.level >= course.turnFrom) s.turn(CLOCKWISE)
       else return
       e.preventDefault()
     }
@@ -319,7 +320,8 @@ export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
 
   const restart = <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={Refresh01Icon} />} aria-label="重来" onClick={() => stage.current?.restart()} />
   const home = <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={ThreeDViewIcon} />} aria-label="回到初始视角" onClick={() => stage.current?.turnHome()} />
-  // The turning bar at the foot: a stroke along it turns the view a quarter the way it goes; a tap on an end, that end's way.
+  // The turning bar at the foot: a stroke along it takes the board's side by the bar (the near one; held sideways, the
+  // right one) a quarter round with the finger; a tap on an end turns the board the way its icon goes.
   const spin = useRef<{ id: number; x: number; y: number; done: boolean; rect: DOMRect } | null>(null)
   // (Followed on the window, ahead of everything: the kit's buttons on the bar must not keep the stroke from it.)
   const spinDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -332,8 +334,8 @@ export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
       const dy = m.clientY - s.y
       if (Math.hypot(dx, dy) < STROKE_PX) return
       s.done = true
-      const along = Math.abs(dx) >= Math.abs(dy) ? dx : dy
-      stage.current?.turn(along > 0 ? 1 : -1)
+      const isCounterclockwise = Math.abs(dx) >= Math.abs(dy) ? dx > 0 : dy < 0
+      stage.current?.turn(isCounterclockwise ? COUNTERCLOCKWISE : CLOCKWISE)
     }
     const up = (u: PointerEvent) => {
       if (u.pointerId !== id) return
@@ -344,7 +346,7 @@ export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
       spin.current = null
       if (!s || s.done || u.type === 'pointercancel') return
       const isFirstEnd = sideways ? u.clientY < s.rect.top + s.rect.height / 2 : u.clientX < s.rect.left + s.rect.width / 2
-      stage.current?.turn(isFirstEnd ? -1 : 1)
+      stage.current?.turn(isFirstEnd ? COUNTERCLOCKWISE : CLOCKWISE)
     }
     window.addEventListener('pointermove', move, true)
     window.addEventListener('pointerup', up, true)
@@ -360,10 +362,10 @@ export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
         className={sideways ? 'h-[min(40vh,180px)]' : 'w-[min(60vw,260px)]'}
       >
         {/* (A finger is the bar's: these take the keyboard.) */}
-        <GlassButtonGroupItem className="flex-1" aria-label="向左转" onClick={(e) => e.detail === 0 && stage.current?.turn(-1)}>
+        <GlassButtonGroupItem className="flex-1" aria-label="向左转" onClick={(e) => e.detail === 0 && stage.current?.turn(COUNTERCLOCKWISE)}>
           <HugeiconsIcon icon={RotateCcwSquareIcon} />
         </GlassButtonGroupItem>
-        <GlassButtonGroupItem className="flex-1" aria-label="向右转" onClick={(e) => e.detail === 0 && stage.current?.turn(1)}>
+        <GlassButtonGroupItem className="flex-1" aria-label="向右转" onClick={(e) => e.detail === 0 && stage.current?.turn(CLOCKWISE)}>
           <HugeiconsIcon icon={RotateCwSquareIcon} />
         </GlassButtonGroupItem>
       </GlassButtonGroup>

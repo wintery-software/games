@@ -46,10 +46,11 @@ export default function AnycubeHint({ hint, stage, insets, onOver }: { hint: Hin
     <div
       ref={mark}
       role="img"
-      aria-label={step === 'left' ? '提示：向左转' : step === 'right' ? '提示：向右转' : '提示：往箭头方向滑动'}
+      aria-label={step === 'right' ? '提示：向左转' : step === 'left' ? '提示：向右转' : '提示：往箭头方向滑动'}
       className="pointer-events-none absolute top-0 left-0 flex size-14 items-center justify-center rounded-full bg-sky-200 text-sky-950 dark:bg-sky-300"
     >
-      <HugeiconsIcon icon={step === 'left' ? RotateCcwSquareIcon : step === 'right' ? RotateCwSquareIcon : ArrowUp02Icon} size={32} strokeWidth={2} />
+      {/* (A turn's icon is that of the bar's end to tap: the board's near side going right is the board going counterclockwise.) */}
+      <HugeiconsIcon icon={step === 'right' ? RotateCcwSquareIcon : step === 'left' ? RotateCwSquareIcon : ArrowUp02Icon} size={32} strokeWidth={2} />
     </div>
   )
 }
