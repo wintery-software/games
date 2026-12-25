@@ -1,9 +1,10 @@
 // Accounts: everyone signs in, with a passkey (WebAuthn) or with Google (OpenID Connect). A browser
 // signed in holds a random token in an HttpOnly cookie; the database keeps only its hash.
 //
-//   GET  /api/me                              { user: { id, username, name, chips, claims } | null, google, dev }
+//   GET  /api/me                              { user: { id, username, name, chips, claims, formats } | null, google, dev }
 //   POST /api/auth/dev                        { username }: on a local server only, signed in by username alone
 //   POST /api/me/name                         { name }: a new name
+//   POST /api/me/formats                      { formats }: how dates, numbers and money are written for them (src/shared/formats.ts)
 //   POST /api/auth/passkey/new                { username, name }: options for a new passkey (a new account, 409
 //                                             if another has the username; or another passkey for the one signed in)
 //   POST /api/auth/passkey/new/verify         { ticket, response }
@@ -26,6 +27,7 @@ import {
 import { isoBase64URL, isoUint8Array } from '@simplewebauthn/server/helpers'
 
 import { NAME_MAX, USERNAME } from '../src/shared/account'
+import { formatsIn, formatsText } from '../src/shared/formats'
 
 export interface AuthEnv {
   DB: D1Database
@@ -46,10 +48,10 @@ const PASSKEY_DOMAIN = 'wintery.io'
 
 /**
  * `id`: a UUID, never changed. `username`: unique on the site, for finding a player, chosen as the account is made and never
- * changed; `name`: shown at the tables, shared by any number. `claims`: how many times the account has been given chips again (worker/seats.ts, claim).
+ * changed; `name`: shown at the tables, shared by any number. `claims`: how many times the account has been given chips again (worker/seats.ts, claim). `formats`: how they have dates, numbers and money written, as JSON (src/shared/formats.ts); null: nothing chosen.
  */
-export type User = { id: string; username: string; name: string; chips: number; claims: number }
-const USER_COLUMNS = 'u.id, u.username, u.name, u.chips, u.claims'
+export type User = { id: string; username: string; name: string; chips: number; claims: number; formats: string | null }
+const USER_COLUMNS = 'u.id, u.username, u.name, u.chips, u.claims, u.formats'
 
 const COOKIE = 'sid'
 /** Back from Google with no account yet: the ticket for making one. */
@@ -171,7 +173,7 @@ const bad = (why = 'bad request', status = 400) => json({ error: why }, { status
 export async function handleAuth(request: Request, env: AuthEnv): Promise<Response | null> {
   const url = new URL(request.url)
   const path = url.pathname
-  if (!path.startsWith('/api/auth/') && path !== '/api/me' && path !== '/api/me/name') return null
+  if (!path.startsWith('/api/auth/') && !['/api/me', '/api/me/name', '/api/me/formats'].includes(path)) return null
   // A POST only from the site's own pages (cookies are SameSite=Lax; this closes the rest).
   const origin = await siteOrigin(request, env)
   if (!origin) return bad('origin', 403)
@@ -204,6 +206,14 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
     if (!name) return bad('name')
     await env.DB.prepare('UPDATE users SET name = ? WHERE id = ?').bind(name, user.id).run()
     return json({ user: { ...user, name } })
+  }
+
+  if (path === '/api/me/formats' && request.method === 'POST') {
+    const user = await userOf(request, env)
+    if (!user) return bad('signed out', 401)
+    const formats = formatsText(formatsIn(((await request.json().catch(() => ({}))) as { formats?: unknown }).formats))
+    await env.DB.prepare('UPDATE users SET formats = ? WHERE id = ?').bind(formats, user.id).run()
+    return json({ formats })
   }
 
   if (path === '/api/auth/sign-out' && request.method === 'POST') {

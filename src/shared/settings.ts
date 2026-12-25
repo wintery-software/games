@@ -1,5 +1,6 @@
 // The player's choices, kept in this browser.
 
+import { AUTOMATIC, type Formats, formatsIn } from './formats'
 import { LEVELS, type Level } from './levels'
 import { PAD_STYLES, type PadStyle } from './pad'
 
@@ -9,6 +10,8 @@ export type Look = 'glass' | 'plain'
 export const LOOKS: readonly Look[] = ['glass', 'plain']
 
 export type Settings = {
+  /** How dates, times, numbers and money are written (formats.ts); kept with the account too, where there is one (components/account.ts). */
+  formats: Formats
   look: Look
   music: boolean
   effects: boolean
@@ -37,7 +40,7 @@ const KEY = 'games:settings'
 const LOOK_KEY = 'games:look'
 
 /** Before the player has chosen anything (and off the browser, where nothing is kept). */
-export const DEFAULTS: Settings = { look: 'plain', music: true, effects: true, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal', pad: 'stick' }
+export const DEFAULTS: Settings = { formats: AUTOMATIC, look: 'plain', music: true, effects: true, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal', pad: 'stick' }
 
 export function loadSettings(): Settings {
   // The single sound switch there was before.
@@ -48,6 +51,7 @@ export function loadSettings(): Settings {
     const s = { ...base, ...saved, look: (localStorage.getItem(LOOK_KEY) ?? DEFAULTS.look) as Look }
     if (!(CLOCKS as readonly number[]).includes(s.clock)) s.clock = 30
     if (!LEVELS.includes(s.level)) s.level = 'normal'
+    s.formats = formatsIn(s.formats)
     if (!LOOKS.includes(s.look)) s.look = DEFAULTS.look
     if (!PAD_STYLES.includes(s.pad)) s.pad = 'stick'
     return s

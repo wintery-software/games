@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { askToSignIn, useAccount } from '@/components/account'
+import { AdminFormats } from '@/components/AdminFormats'
 import { go } from '@/components/nav'
-import Reports, { when } from '@/components/Reports'
+import Reports from '@/components/Reports'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
+import { momentText } from '@/shared/formats'
 
 // The admin screen (/admin/; worker/admin.ts), for the site's admins: the players' reports of problems (Reports.tsx),
 // the admins, and on a dev server its tools. The super admin (SUPER_ADMIN_ID) names and removes the admins, found by
@@ -102,7 +104,7 @@ function Admins({ me, it, onChange }: { me: string; it: Me; onChange: () => Prom
                     </ItemTitle>
                     <ItemDescription>
                       <span className="block font-mono">{u.id}</span>
-                      <span className="block">注册于 <span className="font-mono">{when(u.createdAt)}</span></span>
+                      <span className="block">注册于 <span className="font-mono">{momentText(u.createdAt, 'second')}</span></span>
                     </ItemDescription>
                   </ItemContent>
                   <ItemActions>
@@ -127,6 +129,7 @@ function Tools() {
       <Button variant="outline" onClick={() => go('/cards/gandengyan/manager/')}>
         卡牌管理器
       </Button>
+      <AdminFormats trigger={<Button variant="outline">地区格式</Button>} />
     </div>
   )
 }

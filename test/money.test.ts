@@ -18,7 +18,7 @@ describe('money', () => {
     expect(money(2_500_000_000_000)).toBe('$2,500B')
   })
   it('keeps the sign', () => {
-    expect(money(-1_500_000)).toBe('$-1.5M')
+    expect(money(-1_500_000)).toBe('-$1.5M')
   })
 })
 

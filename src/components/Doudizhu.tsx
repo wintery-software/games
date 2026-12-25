@@ -5,6 +5,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, GlassCard } from '@/components/kit'
 import { LEVEL_TONE, LevelFace, LevelMenu, LevelSelect } from '@/components/Levels'
+import { Until } from '@/components/Until'
 import { LEVEL_NAME, type Level } from '@/shared/levels'
 import { Action } from '@/components/BlackjackParts'
 import { CardArt } from '@/components/CardArt'
@@ -532,7 +533,7 @@ export default function Doudizhu() {
         )}
         {/* (Its place kept, with no glass, while a deal is on: the others in the row never move.) */}
         {(myWord || live) && (myWord && !myTurn ? <Pill>{myWord}</Pill> : <PillPlace>{myWord ?? '不出'}</PillPlace>)}
-        {clockText && <Pill className="tabular-nums">{clockText}</Pill>}
+        {clockText && <Pill className="tabular-nums"><Until at={deadline}>{clockText}</Until></Pill>}
       </div>
       {/* Through the bidding and the play, the player's buttons keep their place (off out of their turn, hidden under
           托管): the row over them never moves. */}
@@ -699,7 +700,7 @@ export default function Doudizhu() {
             // The arrow points due west to the player on the left, due east to the one on the right, due south to the
             // player.
             const deg = info.turn === leftSeat ? -90 : info.turn === right ? 90 : 180
-            return <TurnClock at={at} deg={deg} left={clockShown ? turnLeft : null} mine={myTurn} redraw={snap} />
+            return <TurnClock at={at} deg={deg} until={deadline} left={clockShown ? turnLeft : null} mine={myTurn} redraw={snap} />
           })()}
 
         {/* A card of the hand held: its face, large, over the middle of the table, between the others' row and the

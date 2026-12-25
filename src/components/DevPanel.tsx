@@ -11,6 +11,7 @@ import { Separator } from '@/components/ui/separator'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
 import { fpsShown, setFpsShown } from '@/shared/devFps'
+import { numberText } from '@/shared/formats'
 import type { DevConfig, Tunable } from '@/shared/tunable'
 
 // The dev server's panel, the same for every game (GameBase puts it up), in shadcn/ui, as it is not a game's own
@@ -225,7 +226,7 @@ function DevPanel({ config }: { config: DevConfig }) {
                 <span>
                   账号 <span className="font-normal text-muted-foreground">{user.name}</span>
                 </span>
-                <span className="font-normal tabular-nums">筹码 {user.chips.toLocaleString('zh-CN')}</span>
+                <span className="font-normal tabular-nums">筹码 {numberText(user.chips)}</span>
               </h2>
               <div className="flex items-center gap-2">
                 <Input
@@ -239,7 +240,7 @@ function DevPanel({ config }: { config: DevConfig }) {
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                 />
-                {floor > 0 && <span className="whitespace-nowrap text-muted-foreground tabular-nums">最低 {floor.toLocaleString('zh-CN')}</span>}
+                {floor > 0 && <span className="whitespace-nowrap text-muted-foreground tabular-nums">最低 {numberText(floor)}</span>}
               </div>
               <div className="flex gap-2">
                 <Button variant="secondary" size="sm" disabled={typed === null || changing} onClick={() => void change({ add: typed! })}>

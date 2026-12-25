@@ -1,10 +1,12 @@
-import { Fragment, type ReactNode, useCallback, useEffect, useState } from 'react'
+import { Fragment, isValidElement, type ReactNode, useCallback, useEffect, useState } from 'react'
 
+import { Country } from '@/components/Flag'
 import { SCREENS } from '@/components/nav'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { momentText } from '@/shared/formats'
 import { REPORT_KINDS, REPORTS_PAGE, type ReportRead } from '@/shared/report'
 
 // The reports of problems players met in the games (遇到问题, ReportProblem.tsx; worker/reports.ts), newest first,
@@ -13,14 +15,6 @@ import { REPORT_KINDS, REPORTS_PAGE, type ReportRead } from '@/shared/report'
 
 type Shown = 'open' | 'all'
 type State = { reports: ReportRead[]; isMore: boolean } | 'failed' | null
-
-
-/** A moment in this browser's time, to the millisecond: 2026-12-19 18:43:12.345. */
-export function when(ms: number) {
-  const t = new Date(ms)
-  const p = (n: number, w = 2) => String(n).padStart(w, '0')
-  return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())} ${p(t.getHours())}:${p(t.getMinutes())}:${p(t.getSeconds())}.${p(t.getMilliseconds(), 3)}`
-}
 
 /** A value as shown after its key: a list joined, a table as compact JSON, anything else as it is. */
 function shown(v: unknown): string {
@@ -39,7 +33,7 @@ function Pairs({ of }: { of: Record<string, unknown> }) {
       {entries.map(([k, v]) => (
         <Fragment key={k}>
           <span className="text-muted-foreground">{k}</span>
-          <span className="break-words text-foreground">{shown(v)}</span>
+          <span className="break-words text-foreground">{isValidElement(v) ? v : shown(v)}</span>
         </Fragment>
       ))}
     </dd>
@@ -75,7 +69,7 @@ function deviceShown(d: Record<string, unknown>) {
 function networkShown(ip: string | null, n: ReportRead['network']) {
   return {
     ip,
-    country: n.country,
+    country: n.country && <Country country={n.country}>{n.country}</Country>,
     region: n.region,
     city: n.city,
     isp: n.asOrganization,
@@ -105,7 +99,7 @@ function ReportCard({ report, onDone }: { report: ReportRead; onDone: (isDone: b
     <Card size="sm">
       <CardHeader>
         <CardTitle>{name ?? SCREENS[report.screen]?.name ?? report.screen}</CardTitle>
-        <CardDescription className="font-mono">{when(report.createdAt)}</CardDescription>
+        <CardDescription className="font-mono">{momentText(report.createdAt, 'millisecond')}</CardDescription>
         <CardAction>
           <Button
             variant={report.isDone ? 'outline' : 'default'}

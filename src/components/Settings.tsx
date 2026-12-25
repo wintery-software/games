@@ -1,7 +1,10 @@
 import { useContext, useEffect, useState, type ReactNode } from 'react'
 
-import { askToSignIn, signOut, useAccount } from '@/components/account'
+import { askToSignIn, changeFormats, signOut, useAccount } from '@/components/account'
+import { FormatFields } from '@/components/AdminFormats'
 import { Front } from '@/components/Bar'
+import { Flag, OptionName } from '@/components/Flag'
+import { chosenIn, useFormatRows } from '@/components/formatRows'
 import { GlassButton, GlassSelect, Switch } from '@/components/kit'
 import { useGlass } from '@/components/look'
 import { go } from '@/components/nav'
@@ -16,7 +19,7 @@ import { useSettings } from '@/components/useSettings'
 import type { Look } from '@/shared/settings'
 
 // The settings screen, from the button at the end of every menu's bar (Bar.tsx): the look of the controls, the
-// sound, and the account (and to an admin, the way to the admin screen, Admin.tsx). The games' own menus keep the sound and the account too (GameBase.tsx), for use
+// sound, how dates and numbers are written, and the account (and to an admin, the way to the admin screen, Admin.tsx). The games' own menus keep the sound and the account too (GameBase.tsx), for use
 // without leaving the game. In the plain look it is a form laid out as shadcn/ui lays one out (its Field), not the
 // glass's rows drawn plain.
 
@@ -118,6 +121,13 @@ function PlainSettings({ onRename }: { onRename: () => void }) {
             </FieldSet>
             <FieldSeparator />
             <FieldSet>
+              <FieldLegend>地区格式</FieldLegend>
+              <FieldGroup>
+                <FormatFields />
+              </FieldGroup>
+            </FieldSet>
+            <FieldSeparator />
+            <FieldSet>
               <FieldLegend>账号</FieldLegend>
               {user === null && (
                 <Field orientation="horizontal">
@@ -166,6 +176,21 @@ function PlainSettings({ onRename }: { onRename: () => void }) {
   )
 }
 
+/** How dates, times, numbers and money are written. */
+function GlassFormats() {
+  return (
+    <Group>
+      {useFormatRows().map(({ key, name, value, options }) => (
+        <Row key={key} name={name}>
+          {/* (The glass's control has the words of what is chosen alone.) */}
+          {options.map((o) => o.key === value && o.country && <Flag key={o.key} country={o.country} />)}
+          <GlassSelect label={name} className="!w-60 [&>:first-child]:sr-only" options={options.map((o) => ({ value: o.key, label: <OptionName {...o} /> }))} value={value} onValueChange={(v) => v && changeFormats(chosenIn(key, v))} />
+        </Row>
+      ))}
+    </Group>
+  )
+}
+
 function GlassSettings({ onRename }: { onRename: () => void }) {
   const [settings, change] = useSettings()
   const { user } = useAccount()
@@ -195,6 +220,7 @@ function GlassSettings({ onRename }: { onRename: () => void }) {
               <Switch label="" checked={settings.effects} onChange={(v) => change({ effects: v })} />
             </Row>
           </Group>
+          <GlassFormats />
           {user === null && (
             <Group>
               <Row name="账号">

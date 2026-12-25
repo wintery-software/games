@@ -1,7 +1,7 @@
 // The plain look (Settings.tsx): every kit control the site uses, drawn with shadcn/ui in place of the glass, with
 // the same props (those for the glass alone are let go). components/kit.tsx draws these or the glass, as the player
 // chose; nothing else imports this file.
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover'
 import { toast as sonnerToast } from 'sonner'
 import { cn } from 'cn'
@@ -32,6 +32,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Slider } from '@/components/ui/slider'
 import { Switch as ShadcnSwitch } from '@/components/ui/switch'
 import { Toaster } from '@/components/ui/sonner'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -340,6 +341,61 @@ export const GlassPopoverTitle = (props: Any) => <PopoverTitle {...props} />
 export const GlassPopoverDescription = (props: Any) => <p {...props} />
 export function GlassPopoverClose({ variant = 'quiet', className = '', ...rest }: Any) {
   return <PopoverPrimitive.Close render={<Button variant={variant === 'solid' ? 'default' : 'secondary'} size="lg" className={cn('h-10', className)} />} {...rest} />
+}
+
+// ---- Tips: shadcn's tooltip, more about one control, under the mouse
+/** The popover's colours, for the tooltip's reversed ones: dark over a game, as all else there; its arrow (the one thing in it that has a side) too. */
+const TIP = 'rounded-2xl bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/10 [&>[data-side]]:bg-popover [&>[data-side]]:fill-popover'
+
+/**
+ * A control (`children`, one element) and what is told of it (`content`; none: no tip). A finger has no hover: a tap
+ * shows it, and the next tap anywhere takes it away, unless `isTapped` is false. Nothing shows while a button of the
+ * mouse is down, as in a drag. `onPress`: what the control does; by a finger at the second tap, as the first shows the tip.
+ */
+export function Tip({ content, children, side = 'top', isTapped = true, onPress }: { content?: ReactNode; children: ReactElement; side?: 'top' | 'bottom' | 'left' | 'right'; isTapped?: boolean; onPress?: () => void }) {
+  const [isOpen, setIsOpen] = useState(false)
+  const wasOpen = useRef(false)
+  /** By a finger: told by the press, as a click does not say it in Safari (there it is no PointerEvent). */
+  const isTouch = useRef(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const isShown = isOpen && !!content
+  useEffect(() => {
+    if (!isShown) return
+    const onDown = (e: PointerEvent) => {
+      if (!trigger.current?.contains(e.target as Node)) setIsOpen(false)
+    }
+    addEventListener('pointerdown', onDown, true)
+    // What it tells of may go with no press: its page put away by the browser's back, or scrolled past.
+    const seen = new IntersectionObserver((all) => all.at(-1)!.isIntersecting || setIsOpen(false))
+    if (trigger.current) seen.observe(trigger.current)
+    return () => {
+      removeEventListener('pointerdown', onDown, true)
+      seen.disconnect()
+    }
+  }, [isShown])
+  return (
+    <Tooltip open={isShown} disableHoverablePopup onOpenChange={(open, { event }) => isTouch.current || setIsOpen(open && !(event as MouseEvent).buttons)}>
+      <TooltipTrigger
+        ref={trigger}
+        render={children}
+        // (What a finger opens only a finger shuts: the click that opens it would shut it again, in a window.)
+        onPointerEnter={(e) => (isTouch.current = e.pointerType === 'touch')}
+        onPointerDownCapture={(e) => {
+          wasOpen.current = isShown
+          isTouch.current = e.pointerType === 'touch'
+        }}
+        onClick={() => {
+          if (isTapped && isTouch.current) setIsOpen(!wasOpen.current)
+          if (!isTapped || !isTouch.current || wasOpen.current) onPress?.()
+        }}
+      />
+      {content && (
+        <TooltipContent side={side} sideOffset={8} className={TIP}>
+          {content}
+        </TooltipContent>
+      )}
+    </Tooltip>
+  )
 }
 
 // ---- Dialogs. Held sideways a phone is short: the dialog keeps to the screen, closer to its edges, and scrolls.

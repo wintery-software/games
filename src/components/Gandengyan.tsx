@@ -7,6 +7,7 @@ import { GlassButton, GlassCard, GlassMenu, GlassMenuContent, GlassMenuGroup, Gl
 import { Action } from '@/components/BlackjackParts'
 import Chips, { Reel } from '@/components/Chips'
 import { CardArt } from '@/components/CardArt'
+import { Until } from '@/components/Until'
 import { useCardHold } from '@/components/useCardHold'
 import { CardFan, TrapMark } from '@/components/HeldCount'
 import GandengyanStage, { FACE_W, faceBox, SkillFace, type StageHandle } from '@/components/GandengyanStage'
@@ -697,7 +698,7 @@ export default function Gandengyan({ isClassic = false }: { isClassic?: boolean 
   const clockOf = (s: number, across: 40 | 48) => (
     <div ref={turnSeat === s ? clockSpot : undefined} style={{ width: across, height: across }}>
       <Pop on={clockShown && turnSeat === s}>
-        <TurnClock left={turnLeft} mine={s === seat} redraw={snap} size={across} />
+        <TurnClock until={deadline} left={turnLeft} mine={s === seat} redraw={snap} size={across} />
       </Pop>
     </div>
   )
@@ -745,7 +746,7 @@ export default function Gandengyan({ isClassic = false }: { isClassic?: boolean 
             </span>
           </Pill>
         )}
-        {clockText && <Pill className="tabular-nums">{clockText}</Pill>}
+        {clockText && <Pill className="tabular-nums"><Until at={deadline}>{clockText}</Until></Pill>}
       </div>
       {/* Through the deal, the player's buttons keep their place (off out of their turn, hidden under 托管): the row
           over them never moves. The last casts the skill card chosen, or plays the cards chosen. */}

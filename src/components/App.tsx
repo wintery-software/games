@@ -16,6 +16,7 @@ import { Scenes, SceneSet, type SceneWish } from '@/components/Scenes'
 import Settings from '@/components/Settings'
 import SignIn from '@/components/SignIn'
 import { uiSound } from '@/components/uiSound'
+import { useFormats } from '@/components/useSettings'
 import WorldLineToaster from '@/components/WorldLineToaster'
 import { booted, fontsReady } from '@/layouts/boot'
 
@@ -115,6 +116,8 @@ export default function App({ path }: { path: string }) {
   const [scenesOn, setScenesOn] = useState(!SCREENS[pathOf(path)].game)
   const scenesDrawn = useRef<() => void>(() => {})
   const { user, google, dev, asking, isSkipped } = useAccount()
+  // With dates and numbers written otherwise, all of it is drawn again (shared/formats.ts).
+  useFormats()
   const now = useRef({ front, next })
   now.current = { front, next }
 

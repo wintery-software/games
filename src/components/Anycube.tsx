@@ -20,6 +20,7 @@ import { loadProgress, passed, reached } from '@/puzzles/anycube/levels'
 import { setSound } from '@/puzzles/anycube/sound'
 import type { Stage } from '@/puzzles/anycube/stage'
 import { anycubeTuning } from '@/puzzles/anycube/tuning'
+import { numberText } from '@/shared/formats'
 import type { DevConfig } from '@/shared/tunable'
 
 // anycube: a head slid across a board of columns into a black hole (puzzles/anycube/game.ts). A stroke across the
@@ -447,7 +448,7 @@ export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
     </span>
   )
   const chips = user?.chips ?? 0
-  const left = (hints ?? 0).toLocaleString('zh-CN')
+  const left = numberText(hints ?? 0)
   const hintDialog = (
     <GlassDialog open={!!asking} onOpenChange={(on) => !on && !buying && closeHint()}>
       <GlassDialogContent className="w-[min(92vw,360px)]">
@@ -457,7 +458,7 @@ export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
             ? '从这里已无法到达虫洞。'
             : !user
               ? `登录后可用筹码购买提示，每个 ${HINT_PRICE} 筹码。`
-              : `${refused === 'chips' ? '筹码不足。' : refused ? '购买失败，未扣除筹码。' : ''}每个 ${HINT_PRICE} 筹码。现有筹码 ${chips.toLocaleString('zh-CN')}${hints ? `，提示 ${left} 个` : ''}。`}
+              : `${refused === 'chips' ? '筹码不足。' : refused ? '购买失败，未扣除筹码。' : ''}每个 ${HINT_PRICE} 筹码。现有筹码 ${numberText(chips)}${hints ? `，提示 ${left} 个` : ''}。`}
         </GlassDialogDescription>
         {/* (The kit's submit buttons: the card stays up until the hints are paid for.) */}
         <form
