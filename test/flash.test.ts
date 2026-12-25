@@ -69,8 +69,7 @@ describe('the Flash games', () => {
     }
   })
 
-  // The shell holds the game in _level1: a movie loaded there (as 过关斩将 II's news was, its target since moved to
-  // _level9 in its SWF) puts the game out.
+  // The shell holds the game in _level1: a movie loaded there puts the game out.
   test('no game loads a movie into _level1, where the shell holds the game', () => {
     for (const g of GAMES) {
       const swf = readFileSync(new URL(`../public/flash/${g.id}.swf`, import.meta.url))
@@ -114,7 +113,7 @@ describe('the Flash games', () => {
   })
 
   // A game listed with an encoding (version 5 or earlier) is remade as version 6, its text in UTF-8: its tags the
-  // same, in number and kind, and its scripts' text readable, as 过关斩将 II's 中文 and 设置.
+  // same, in number and kind, and its scripts' text readable, as 闪客快打's 已用时间 and 剩余时间.
   test('a game with an encoding is remade with its text in UTF-8', () => {
     const encoded = GAMES.filter((g) => g.encoding)
     expect(encoded.length).toBeGreaterThan(0)
@@ -126,8 +125,8 @@ describe('the Flash games', () => {
       expect(stageOf(made), g.id).toEqual({ ...stageOf(swf), version: 6 })
       expect(tagsOf(made), g.id).toEqual(tagsOf(swf))
     }
-    const made = inflateSync(remadeOf(readFileSync(new URL('../public/flash/xiao-xiao-9.swf', import.meta.url)), { encoding: 'gbk' }).subarray(8))
-    for (const text of ['中文', '设置', '宋体']) expect(made.includes(Buffer.from(text)), text).toBe(true)
+    const made = inflateSync(remadeOf(readFileSync(new URL('../public/flash/crazy-flasher-1.swf', import.meta.url)), { encoding: 'gbk' }).subarray(8))
+    for (const text of ['已用时间', '剩余时间', '黑体']) expect(made.includes(Buffer.from(text)), text).toBe(true)
   })
 })
 
