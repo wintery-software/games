@@ -46,7 +46,7 @@ export type Listing = {
 const EIGHT_BALL = ['八球', '中八', '黑八', '8球', 'Chinese eight-ball', 'eight ball', '8 ball', 'pool']
 const ANYCUBE_WORDS = ['魔方', '方块', '世界线', 'cube']
 /** The Flash series' other names, by their id (flash/games.json). */
-const SERIES_ALIASES: Record<string, string[]> = { 'crazy-flasher': ['Crazy Flasher', '闪客'], 'xiao-xiao': ['小小', '小小系列', 'Xiao Xiao', '火柴人'] }
+const SERIES_ALIASES: Record<string, string[]> = { 'crazy-flasher': ['Crazy Flasher', '闪客'] }
 
 /** Every game, in the order the menus list them. */
 export const LISTINGS: Listing[] = [

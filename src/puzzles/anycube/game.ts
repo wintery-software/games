@@ -115,7 +115,14 @@ export const lavaLevel = (b: Board, s: State) => (b.lava ? b.lava.from + (b.lava
 /** How many earthquakes there have been. */
 export const quakes = (b: Board, s: State) => (b.quake ? Math.floor(s.moves / b.quake) : 0)
 
-/** The view turned a quarter to the left (-1) or the right (1). */
+/**
+ * A quarter turn as it looks: the board going round, seen from above. The one takes its near side to the right (the
+ * action 'right'), the other to the left ('left').
+ */
+export const COUNTERCLOCKWISE = 1
+export const CLOCKWISE = -1
+
+/** The view turned a quarter: the board's near side going to the left (-1) or the right (1). */
 export const turned = (s: State, by: -1 | 1): State => ({ ...s, view: (((s.view + by) % 4) + 4) % 4 as View })
 
 /**
@@ -435,7 +442,7 @@ function clock(b: Board, s: State) {
   return b.quake ? s.moves % (2 * b.quake) : 0
 }
 
-/** What the player does: a move one of the four ways, or the view turned a quarter. */
+/** What the player does: a move one of the four ways, or the view turned a quarter (the board's near side going to that side). */
 export type Action = Direction | 'left' | 'right'
 
 const ACTIONS: Action[] = [0, 1, 2, 3, 'left', 'right']

@@ -2003,12 +2003,12 @@ export class Stage {
 
   // The camera.
 
-  /** The view turned a quarter, to the left (-1) or the right (1): the camera round the board. */
   /** The way played since the level (re)began (a copy). */
   get way(): Action[] {
     return [...this.played]
   }
 
+  /** The view turned a quarter (the camera round the board): COUNTERCLOCKWISE or CLOCKWISE, as the board looks to go. */
   turn(by: -1 | 1) {
     // (One quarter at a time, and not while the head is on its way or the level coming or going.)
     if (!this.board || this.won || !this.isFree(by < 0 ? 'left' : 'right')) return

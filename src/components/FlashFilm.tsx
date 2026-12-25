@@ -90,7 +90,7 @@ export default function FlashFilm({ game, take }: { game: Game; take: number }) 
       const shell = shellIn(player)!
       await wait(demo.settleMs)
       if (!live) return
-      stop = demo.play(shell, press, randomOf(take * 7919), (x, y) => stepIn(player, game, { click: [x, y] }, press))
+      stop = demo.play(shell, press, randomOf(take * 7919))
       sceneReady(player)
     })
     return () => {

@@ -3,7 +3,7 @@
 
 import { describe, expect, test } from 'vitest'
 
-import { type Action, type State, START_STATE, VOID_DEPTH, act, heightOf, lavaLevel, measure, move, readLevel, solve, turned } from '@/puzzles/anycube/game'
+import { type Action, type State, CLOCKWISE, COUNTERCLOCKWISE, START_STATE, VIEWS, VOID_DEPTH, act, heightOf, lavaLevel, measure, move, readLevel, solve, turned } from '@/puzzles/anycube/game'
 import { ANYCUBE, COURSES, MIRAGE } from '@/puzzles/anycube/courses'
 import { LESSONS, lessonsFor, lessonsOf } from '@/puzzles/anycube/lessons'
 import { fuzz, play } from '@/puzzles/anycube/script'
@@ -172,6 +172,22 @@ describe('the view', () => {
   test('turned away, the way is gone', () => {
     const b = readLevel(level)
     expect(move(b, b.start, 0, turned(START_STATE, 1)).outcome).toBe('fell')
+  })
+})
+
+describe('a turn of the view', () => {
+  // Where the camera stands round the board, seen from above with x to the right and z down.
+  const eye = (view: number) => [-VIEWS[view][0], -VIEWS[view][2]]
+  test.each([
+    ['right', COUNTERCLOCKWISE],
+    ['left', CLOCKWISE],
+  ] as const)('%s goes the way it is named', (a, by) => {
+    const s = act(readLevel({ rows: ['00'], start: [0, 0], exit: [1, 0] }), 0, a, START_STATE).state
+    expect(s.view).toBe(turned(START_STATE, by).view)
+    // The camera goes round the other way from the board (clockwise from above, x to z: a cross product over 0).
+    const [x0, z0] = eye(START_STATE.view)
+    const [x1, z1] = eye(s.view)
+    expect(Math.sign(x0 * z1 - z0 * x1)).toBe(by === COUNTERCLOCKWISE ? 1 : -1)
   })
 })
 

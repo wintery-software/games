@@ -73,7 +73,7 @@ describe('the search', () => {
     expect(names('台球')).toEqual(['中式八球'])
     // (Every Flash game, the Crazy Flashers first, whose name has the word in it.)
     expect(names('flash').sort()).toEqual([...new Set(find('', 'flash').map((l) => l.name))].sort())
-    expect(names('射击').sort()).toEqual(['Super Metal Armor', '小小特警', '闪客快打4', '闪客快打5'].sort())
+    expect(names('射击').sort()).toEqual(['Super Metal Armor', '闪客快打4', '闪客快打5'].sort())
     expect(first('人机')).toBe('中式八球 · 人机对战')
     expect(first('双人')).toBe('中式八球 · 双人对战')
   })
@@ -90,8 +90,7 @@ describe('the search', () => {
   test("a Flash series' games, by the series' name, and the series' menu", () => {
     expect(names('闪客快打').slice(0, 5).sort()).toEqual(['闪客快打', '闪客快打2', '闪客快打3', '闪客快打4', '闪客快打5'])
     expect(first('Crazy Flasher 3')).toBe('闪客快打3')
-    expect(names('小小作品')).toEqual(expect.arrayContaining(['过关斩将', '小小特警', '过关斩将 II', '小小作品6', '小小作品']))
-    expect(find('过关斩将')[0].note).toBe('小小作品')
+    expect(find('闪客快打').map((l) => l.note)).toContain('系列')
   })
 
   test('every word must fit', () => {
