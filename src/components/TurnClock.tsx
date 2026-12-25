@@ -3,9 +3,8 @@ import { createContext, useContext, useEffect, useRef } from 'react'
 import { ArrowUp01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
-import { GlassCard, Tip } from '@/components/kit'
+import { GlassCard } from '@/components/kit'
 import { CLEAR_OPTICS, CLEAR_TINT } from '@/components/Pill'
-import { wholeText } from '@/shared/formats'
 
 /**
  * The clock's number, read from ClockFace. Each digit in a slot of its own, one figure wide, centred: the tens stay
@@ -30,10 +29,10 @@ function ClockDigits() {
  * A card table's turn clock: round glass, lit on the player's own turn (`mine`). In the middle of the table (`at`),
  * between the plays, its arrow at whoever's turn it is (`deg`, from straight up; it turns the short way round to the
  * next); or, with neither, by the one whose turn it is, where its parent has it. `size`: 48 px across, or 40.
- * `left`: its seconds, or null while no number shows; `until`: when they are up (ms), told in its tip. `redraw`: what changes as a move lands under it (the table as
+ * `left`: its seconds, or null while no number shows. `redraw`: what changes as a move lands under it (the table as
  * last shown): its glass pictures the table under it again.
  */
-export function TurnClock({ at, deg, left, until, mine, redraw, size = 48 }: { at?: { x: number; y: number }; deg?: number; size?: 40 | 48; left: number | null; until: number | null; mine: boolean; redraw: unknown }) {
+export function TurnClock({ at, deg, left, mine, redraw, size = 48 }: { at?: { x: number; y: number }; deg?: number; size?: 40 | 48; left: number | null; mine: boolean; redraw: unknown }) {
   /** The arrow, in degrees from straight up, counted on round. */
   const arrow = useRef(0)
   if (deg !== undefined) arrow.current += ((((deg - arrow.current) % 360) + 540) % 360) - 180
@@ -52,17 +51,15 @@ export function TurnClock({ at, deg, left, until, mine, redraw, size = 48 }: { a
           player's turn, tinted glass in the accent, its arrow in the same colour. (Not the kit's badge: its text flows,
           and a number that flows and ticks cannot be read.) */}
       <ClockFace value={{ left }}>
-        <Tip content={left !== null && until !== null && <span className="whitespace-nowrap tabular-nums">{wholeText(until)}</span>}>
-          <div ref={glass} role="timer" aria-label={left !== null ? `剩余 ${left} 秒` : '倒计时'} className="pointer-events-auto">
-            {/* (One material all along, its tint the accent's on the player's turn: a change of material draws the
-                glass anew, a frame of it flat as it starts, a jolt as the turn comes and goes.) */}
-            <GlassCard tint={mine ? 0.9 : CLEAR_TINT} optics={CLEAR_OPTICS} className={`flex ${size === 48 ? 'size-12 text-[19px]' : 'size-10 text-[17px]'} items-center justify-center rounded-full font-num font-bold ${mine ? '[--glass-tint:#b8e6fe] dark:[--glass-tint:#74d4ff]' : ''}`}>
-              <span className={mine ? 'text-sky-950' : ''}>
-                <ClockDigits />
-              </span>
-            </GlassCard>
-          </div>
-        </Tip>
+        <div ref={glass} role="timer" aria-label={left !== null ? `剩余 ${left} 秒` : '倒计时'}>
+          {/* (One material all along, its tint the accent's on the player's turn: a change of material draws the
+              glass anew, a frame of it flat as it starts, a jolt as the turn comes and goes.) */}
+          <GlassCard tint={mine ? 0.9 : CLEAR_TINT} optics={CLEAR_OPTICS} className={`flex ${size === 48 ? 'size-12 text-[19px]' : 'size-10 text-[17px]'} items-center justify-center rounded-full font-num font-bold ${mine ? '[--glass-tint:#b8e6fe] dark:[--glass-tint:#74d4ff]' : ''}`}>
+            <span className={mine ? 'text-sky-950' : ''}>
+              <ClockDigits />
+            </span>
+          </GlassCard>
+        </div>
       </ClockFace>
       {deg !== undefined && (
         <div className="absolute inset-0 transition-transform duration-300 ease-out motion-reduce:transition-none" style={{ transform: `rotate(${arrow.current}deg)` }}>

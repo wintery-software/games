@@ -113,7 +113,4 @@ export const followGlass = (el: Element) => {
   if (glassOn()) followGlassG(el)
 }
 
-/** What is told of a thing by hovering or tapping it: shadcn's in both looks. */
-export { Tip } from '@/components/plain'
-
 export const setGlassTempo = G.setGlassTempo

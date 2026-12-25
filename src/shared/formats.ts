@@ -82,14 +82,6 @@ export function numberText(n: number, most = 2, least = 0, formats = chosen()): 
   const { region, number } = formats
   return spaced(numberIn(number ? NUMBER_TAGS[number] : (region ?? browserRegion()), { minimumFractionDigits: least, maximumFractionDigits: Math.max(most, least), useGrouping: number !== 'none', signDisplay: 'negative' }).format(n))
 }
-/** A share as so many in a hundred. */
-export const percentText = (share: number, most = 1) => `${numberText(share * 100, most)}%`
-/** A large number, short: 12.3K. (With its unit as it is everywhere on the admin pages: K, M, B.) */
-export function shortText(n: number) {
-  const [unit, mark] = ([[1e9, 'B'], [1e6, 'M'], [1e3, 'K']] as const).find(([unit]) => Math.abs(n) >= unit) ?? [1, '']
-  const v = +(n / unit).toPrecision(3)
-  return `${numberText(v)}${mark}`
-}
 
 /** An amount already written (`inside`, its sign apart), with the sign of its currency where that goes. */
 export function currencyText(inside: string, { currency = 'USD', isBelow = false, formats = chosen() }: { currency?: string; /** Less than none. */ isBelow?: boolean; formats?: Formats } = {}): string {
@@ -126,20 +118,6 @@ export function dateText(ms: number, { zone: timeZone, formats = chosen() }: Ask
   const of = (type: Part) => parts.find((p) => p.type === type)!.value
   return date.replace(/[ymd]/g, (key) => of(key === 'y' ? 'year' : key === 'm' ? 'month' : 'day'))
 }
-/** The same without its year: 12/24. */
-export function dayText(ms: number, { zone: timeZone, formats = chosen() }: Asked = {}): string {
-  const { region, date } = formats
-  const own = { month: 'numeric', day: 'numeric', timeZone } as const
-  if (date === 'words') return dateIn(language, { ...own, month: 'short' }).format(ms)
-  if (!date) return spaced(dateIn(region ?? browserRegion(), own).format(ms))
-  const parts = dateIn('en-US', { ...own, month: '2-digit', day: '2-digit' }).formatToParts(ms)
-  const [month, day] = (['month', 'day'] as const).map((type) => parts.find((p) => p.type === type)!.value)
-  const mark = date[1]
-  return date.startsWith('d') ? `${day}${mark}${month}${mark === '.' ? mark : ''}` : `${month}${mark}${day}`
-}
-/** A day with no time, as it is kept: 2026-12-24. */
-export const dayOf = (day: string) => dayText(Date.parse(`${day}T00:00Z`), { zone: 'UTC' })
-
 export type Fineness = 'minute' | 'second' | 'millisecond'
 /** The time of a moment: 15:04. */
 export function timeText(ms: number, to: Fineness = 'minute', { zone: timeZone, formats = chosen() }: Asked = {}): string {
@@ -149,25 +127,3 @@ export function timeText(ms: number, to: Fineness = 'minute', { zone: timeZone, 
 }
 /** Its date and its time. */
 export const momentText = (ms: number, to: Fineness = 'minute', asked: Asked = {}) => `${dateText(ms, asked)} ${timeText(ms, to, asked)}`
-/** Its date without the year, and its time: of what is not long ago. */
-export const latelyText = (ms: number, to: Fineness = 'minute', asked: Asked = {}) => `${dayText(ms, asked)} ${timeText(ms, to, asked)}`
-/** Its day of the week. */
-export const weekdayText = (ms: number, { zone: timeZone }: Asked = {}) => dateIn(language, { weekday: 'short', timeZone }).format(ms)
-/** All there is to say of when it is: the day of the week, the date, the time to the second, and by which clock. */
-export function wholeText(ms: number): string {
-  const zone = dateIn(language, { timeZoneName: 'short' }).formatToParts(ms).find((p) => p.type === 'timeZoneName')!.value
-  const [weekday, date, time] = [weekdayText(ms), dateText(ms), `${timeText(ms, 'second')} ${zone}`]
-  return /^(zh|ja|ko)/.test(language) ? `${date} ${weekday} ${time}` : `${weekday}, ${date}, ${time}`
-}
-const DAY_MIN = 24 * 60
-/** A time of the day, so many minutes into it; the end of it is 24:00, where the hours go so far. */
-export const clockText = (minutes: number) => (minutes === DAY_MIN && !isTwelve(chosen()) ? '24:00' : timeText(minutes * 60_000, 'minute', { zone: 'UTC' }))
-
-const two = (n: number) => `${n}`.padStart(2, '0')
-/** How long, as a clock counts it down: 4:05, 1:04:05, 2 d 01:04:05. */
-export function lastsText(seconds: number): string {
-  const s = Math.max(0, Math.ceil(seconds))
-  const [days, hours, minutes] = [Math.floor(s / 86_400), Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60]
-  if (days) return `${days} d ${two(hours)}:${two(minutes)}:${two(s % 60)}`
-  return hours ? `${hours}:${two(minutes)}:${two(s % 60)}` : `${minutes}:${two(s % 60)}`
-}

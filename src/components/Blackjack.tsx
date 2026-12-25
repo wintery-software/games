@@ -22,7 +22,6 @@ import { Seconds } from '@/components/Seconds'
 import { blackjackOnline, seatName } from '@/cards/blackjack/online'
 import type { BlackjackRoom } from '@/cards/blackjack/room'
 import { setSound, winSound } from '@/cards/sound'
-import { Until } from '@/components/Until'
 import { Link, userId } from '@/shared/online'
 import { tilt } from '@/shared/tilt'
 import { useSettings } from '@/components/useSettings'
@@ -80,7 +79,7 @@ function handsLine(seat: SeatView) {
 }
 
 /** Another player's seat: a button in the row, opening into their cards. */
-function SeatButton({ name, seat, playing, online, ready, left, until }: { name: string; seat: SeatView; playing: boolean; online: boolean; ready: boolean; left: number | null; until: number | null }) {
+function SeatButton({ name, seat, playing, online, ready, left }: { name: string; seat: SeatView; playing: boolean; online: boolean; ready: boolean; left: number | null }) {
   const line = handsLine(seat)
   // The seat playing in the accent, with its seconds: its words, as a popover's button is clear glass, with no fill of its own.
   // The dark tier's sky 300 whatever the page's theme: the glass is always dark over the room.
@@ -93,11 +92,9 @@ function SeatButton({ name, seat, playing, online, ready, left, until }: { name:
         {!online && <span className={quiet}>离线</span>}
         {online && ready && !line && <span className={quiet}>已准备</span>}
         {playing && left !== null && (
-          <Until at={until} isTapped={false} className="font-normal">
-            <span>
-              <Seconds n={left} /> 秒
-            </span>
-          </Until>
+          <span className="font-normal">
+            <Seconds n={left} /> 秒
+          </span>
         )}
       </GlassPopoverTrigger>
       <GlassPopoverContent className="w-auto max-w-[min(92vw,420px)]">
@@ -489,7 +486,7 @@ export default function Blackjack() {
           if (el) seatRefs.current.set(s, el)
           else seatRefs.current.delete(s)
         }}>
-        {p && view && <SeatButton name={p.name || seatName(s)} seat={view} playing={turn === s} online={p.online} ready={p.ready} left={turn === s ? left : null} until={deadline} />}
+        {p && view && <SeatButton name={p.name || seatName(s)} seat={view} playing={turn === s} online={p.online} ready={p.ready} left={turn === s ? left : null} />}
       </div>
     )
   })
@@ -504,7 +501,7 @@ export default function Blackjack() {
         {mine?.hands.map((h, j) => (
           <Total key={j} label={mine.hands.length > 1 ? `第${j + 1}手` : '你'} cards={h.cards} outcome={h.outcome} active={mine.hands.length > 1 && mine.active === j && info?.turn === seat} won={handWon(h.outcome)} />
         ))}
-        {clockText && <Pill className="tabular-nums"><Until at={deadline}>{clockText}</Until></Pill>}
+        {clockText && <Pill className="tabular-nums">{clockText}</Pill>}
       </div>
 
       {/* The money, and what the last round came to beside it. */}

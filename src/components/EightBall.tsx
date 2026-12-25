@@ -1,6 +1,6 @@
 import { HashtagIcon, HourglassIcon, NextIcon, PlayIcon, Refresh01Icon, Target02Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { useLandscapePhone } from '@/components/layout'
 import { GlassButton, GlassCard, GlassLens, RangeSlider, GlassActionButton, GlassPopover, GlassPopoverContent, GlassPopoverTrigger, GlassMenuCheckboxItem, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuSeparator, GlassInput, GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from '@/components/kit'
@@ -8,7 +8,6 @@ import { notify, useReconnecting } from '@/components/status'
 import Confetti from '@/components/Confetti'
 import GameBase from '@/components/GameBase'
 import { billiardsTuning } from '@/billiards/tuning'
-import { Until } from '@/components/Until'
 import type { DevConfig } from '@/shared/tunable'
 import EightBallCanvas from '@/components/EightBallCanvas'
 import { BallIcon } from '@/components/ui'
@@ -63,14 +62,10 @@ function ShotClock({ deadline, total }: { deadline: number; total: number }) {
     tick()
     return () => cancelAnimationFrame(raf)
   }, [deadline, total])
-  // (The deadline is by the page's own clock, that of its frames.)
-  const at = useMemo(() => Date.now() + deadline - performance.now(), [deadline])
   return (
     <>
       <span ref={fill} className="absolute inset-0 z-10 rounded-full bg-sky-100 transition-opacity [[data-glass-moving]_&]:opacity-0 dark:bg-sky-900/70" />
-      <Until at={at} side="bottom" className="pointer-events-auto relative z-20">
-        <span ref={secs} className="block w-[2ch] text-right text-[15px] font-semibold text-sky-700 tabular-nums data-[low]:text-red-600 dark:text-sky-300 dark:data-[low]:text-red-400" />
-      </Until>
+      <span ref={secs} className="relative z-20 w-[2ch] text-right text-[15px] font-semibold text-sky-700 tabular-nums data-[low]:text-red-600 dark:text-sky-300 dark:data-[low]:text-red-400" />
     </>
   )
 }

@@ -89,7 +89,6 @@ Every game has its own layout for each screen: a computer's, a phone held uprigh
 - No explanatory or filler text in the UI: only what is needed. UI text is formal written Simplified Chinese.
 - Avoid unnecessary secondary labels and descriptions. Let the layout do the explaining.
 - Dates, times, numbers and money are written by `src/shared/formats.ts` alone, on the players' screens and the admins': as the player chose in 地区格式 (its rows: `src/components/formatRows.ts`), else as their browser's region has it. `test/formats.test.ts` fails on any other way.
-- What tells how long there is until something is in `Until` (`src/components/Until.tsx`): hovered or tapped, it shows when that is, by this browser's clock.
 - A country is written by `Country` (`src/components/Flag.tsx`), its flag before its name, always.
 - Sounds (the user's ear, 2026-12-15): real recordings (CC0), never synthesized imitations or human voices; little echo or reverb; no sharp highs (soften above about 5 kHz); a long sound plays to its end, never cut or pressed down by the next one.
 - Gan deng yan's motion never stops dead between steps (the user's rule, 2026-12-15). Where one animation leads into the next (a card flying out, shown, then landing; a card thrown to the table), the first eases out toward rest without reaching it: its speed only nears zero, as an exponential decay does. The next one starts from that exact position and velocity. One continuous curve: no step begins from a standstill or jumps in speed.
