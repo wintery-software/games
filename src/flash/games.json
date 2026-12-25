@@ -1,8 +1,7 @@
 {
   "$schema": "./games.schema.json",
   "series": [
-    { "id": "crazy-flasher", "name": "闪客快打" },
-    { "id": "xiao-xiao", "name": "小小作品" }
+    { "id": "crazy-flasher", "name": "闪客快打" }
   ],
   "games": [
     {
@@ -112,55 +111,6 @@
       "stick": { "ways": 8 },
       "buttons": "row",
       "keys": { "KeyW": "up", "KeyD": "right", "KeyS": "down", "KeyA": "left", "KeyE": "swap", "KeyR": "reload", "Space": "interact" }
-    },
-    {
-      "id": "xiao-xiao-2",
-      "name": "过关斩将",
-      "aliases": ["小小作品2", "小小2号", "Xiao Xiao 2"],
-      "tags": ["动作", "格斗"],
-      "encoding": "gbk",
-      "series": "xiao-xiao",
-      "width": 420,
-      "height": 250,
-      "buttons": "row",
-      "keys": { "Space": "confirm" }
-    },
-    {
-      "id": "xiao-xiao-4",
-      "name": "小小特警",
-      "aliases": ["小小作品4", "小小4号", "Xiao Xiao 4"],
-      "tags": ["射击"],
-      "series": "xiao-xiao",
-      "encoding": "gbk",
-      "width": 500,
-      "height": 375,
-      "buttons": "row",
-      "keys": { "Space": "reload" }
-    },
-    {
-      "id": "xiao-xiao-9",
-      "name": "过关斩将 II",
-      "aliases": ["小小作品9", "小小9号", "Xiao Xiao 9", "Fight Man"],
-      "tags": ["动作", "格斗"],
-      "series": "xiao-xiao",
-      "encoding": "gbk",
-      "keyChange": [381, 382, 383, 384, 385, 386, 387],
-      "width": 500,
-      "height": 300,
-      "stick": { "ways": 8 },
-      "buttons": "arc",
-      "keys": { "ArrowUp": "up", "ArrowRight": "right", "ArrowDown": "down", "ArrowLeft": "left", "KeyZ": "attack", "KeyX": "jump", "KeyC": "guard", "Enter": "confirm" }
-    },
-    {
-      "id": "xiao-xiao-6",
-      "name": "小小作品6",
-      "aliases": ["小小6号", "Xiao Xiao 6"],
-      "tags": ["动作", "格斗"],
-      "series": "xiao-xiao",
-      "width": 450,
-      "height": 200,
-      "buttons": "row",
-      "keys": { "Space": "confirm" }
     }
   ]
 }
