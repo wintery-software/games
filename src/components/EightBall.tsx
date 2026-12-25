@@ -145,7 +145,7 @@ function Power({ power, enabled, dark, button, upright, onPower, onShoot }: { po
       ) : (
         <div
           // The label is for screen readers only: the cue drawing back on the table says what this is.
-          className={`relative ${button ? 'w-[min(42vw,360px)]' : 'w-[min(56vw,420px)]'} [&>div>div:first-child]:sr-only`}
+          className={`relative ${button ? 'w-[min(42vw,360px)]' : 'w-[min(56vw,420px)]'} [&_div:has(>label)]:sr-only`}
           onPointerDown={() => unlock()}
           onPointerUp={button ? undefined : onShoot}
         >
@@ -201,7 +201,7 @@ function UprightPower({ power, onPower, onShoot, children }: { power: number; on
       onPointerCancel={() => (drag.current = null)}
     >
       {/* Its start at the top. The label is for screen readers only. */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rotate-90 [&>div>div:first-child]:sr-only" style={{ width: 'var(--len)' }}>
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rotate-90 [&_div:has(>label)]:sr-only" style={{ width: 'var(--len)' }}>
         {children}
       </div>
     </div>

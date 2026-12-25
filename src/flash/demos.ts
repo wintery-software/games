@@ -7,8 +7,6 @@ import { ROOT, type Shell } from './shell'
 
 /** A key of the keyboard (as KEYS in games.ts names it) held or let go. */
 type Press = (code: string, isDown: boolean) => void
-/** A click at a point of the stage (px, as the stage is drawn at its own size). */
-type Click = (x: number, y: number) => Promise<void>
 
 /**
  * A step from a game's loading into play: a wait (ms), a click at a point of its stage (px, as the stage is
@@ -24,7 +22,7 @@ export type Demo = {
   /** After the level is taken up or the steps are done, until it is in play (ms). */
   settleMs: number
   /** Plays on; the returned call stops it. */
-  play: (shell: Shell, press: Press, random: () => number, click: Click) => () => void
+  play: (shell: Shell, press: Press, random: () => number) => () => void
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -177,39 +175,6 @@ function brawler(ways: [string, string, string, string], hits: [string, number][
   }
 }
 
-/** A game that goes on by one key (`key`), pressed now and then. */
-function tapper(key: string, everyMs: number) {
-  return (_shell: Shell, press: Press, random: () => number) => {
-    let on = true
-    void (async () => {
-      while (on) {
-        await wait(everyMs * (0.6 + random() * 0.8))
-        press(key, true)
-        await wait(90)
-        press(key, false)
-      }
-    })()
-    return () => void (on = false)
-  }
-}
-
-/** A game that plays itself, once it is set going. */
-const itself = () => () => {}
-
-/** A game that plays a part by itself when its button (one of `buttons`) is clicked: each in turn, every `everyMs`. */
-function picker(buttons: [number, number][], everyMs: number) {
-  return (_shell: Shell, _press: Press, random: () => number, click: Click) => {
-    let on = true
-    void (async () => {
-      for (let i = Math.floor(random() * buttons.length); on; i = (i + 1) % buttons.length) {
-        await click(...buttons[i])
-        await wait(everyMs)
-      }
-    })()
-    return () => void (on = false)
-  }
-}
-
 const WASD: [string, string, string, string] = ['KeyW', 'KeyD', 'KeyS', 'KeyA']
 
 /** Crazy Flasher 2 and 3: punches (B) most, a jump (N) and a shot (Space) now and then. */
@@ -246,11 +211,4 @@ export const DEMOS: Record<string, Demo> = {
     settleMs: 1000,
     play: brawler(WASD, [['Space', 2], ['KeyR', 1]]),
   },
-  // The page's button, then its watching mode (欣赏模式) and its first fight; its three goes at it, played by
-  // themselves, one after another.
-  'xiao-xiao-2': { start: [{ wait: 12000 }, { click: [210, 100] }, { wait: 8000 }, { click: [356, 229] }, { wait: 4000 }, { click: [12, 65] }, { wait: 3000 }], settleMs: 0, play: picker([[53, 65], [53, 101], [53, 137]], 10500) },
-  // The film itself, its fight won by Space pressed fast.
-  'xiao-xiao-6': { start: [{ wait: 30000 }, { click: [133, 133] }, { key: 'Enter' }, { wait: 3000 }], settleMs: 500, play: tapper('Space', 250) },
-  // Its options' Play, which plays its own demo.
-  'xiao-xiao-9': { start: [{ wait: 10000 }, { click: [250, 150] }, { wait: 1000 }, { key: 'Enter' }, { wait: 4000 }, { click: [446, 270] }, { wait: 4000 }], settleMs: 500, play: itself },
 }

@@ -165,7 +165,7 @@ export function RangeSlider({ value, onChange, min = 0, max = 100, step = 1, lab
     <Slider
       aria-label={label}
       name={name}
-      className={cn('w-[220px] py-3', className)}
+      className={cn('w-full max-w-md *:py-3', className)}
       min={min}
       max={max}
       step={step}
