@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
+import { type Formats, readFormats } from '@/shared/formats'
 import { DEFAULTS, loadSettings, saveSettings, type Settings } from '@/shared/settings'
 
 // The player's settings (src/shared/settings.ts), one copy for the page: the menu GameBase shows and the
@@ -14,6 +15,7 @@ function get() {
 
 /** The settings now, for code outside React. */
 export const settingsNow = get
+if (typeof localStorage !== 'undefined') readFormats(() => get().formats)
 
 /** Changes the settings, and keeps them in this browser. */
 export function changeSettings(p: Partial<Settings>) {
@@ -39,3 +41,11 @@ export function useSettings(): [Settings, typeof changeSettings] {
   )
   return [s, changeSettings]
 }
+
+/** How dates, times, numbers and money are written, and draws again when that changes. */
+export const useFormats = (): Formats =>
+  useSyncExternalStore(
+    watchSettings,
+    () => get().formats,
+    () => DEFAULTS.formats,
+  )

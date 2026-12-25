@@ -17,6 +17,7 @@ import {
 } from '@/cards/gandengyan/ability'
 import { DESIGNS, designText, isSpecial, suggestRarity, WEIGHTS, worth, type Design, type Measures, type Weights } from '@/cards/gandengyan/design'
 import { RARITY_NAME, SKILL_KEYS, SKILL_KIND_NAME, SKILLS, type Rarity, type SkillKey, type SkillKind } from '@/cards/gandengyan/skills'
+import { numberText } from '@/shared/formats'
 
 // The card builder, in the card manager (on the dev server only): a gan deng yan skill card put together from its
 // parts (design.ts), its face drawn as the game draws it, its text written in the card terms, and its worth set
@@ -216,7 +217,7 @@ function Knob({ label, value, min, max, step, onChange }: { label: string; value
     <div className="flex min-w-0 flex-col gap-2">
       <div className="flex justify-between gap-3">
         <Label>{label}</Label>
-        <span className="text-muted-foreground tabular-nums">{step < 1 ? value.toFixed(1) : value}</span>
+        <span className="text-muted-foreground tabular-nums">{step < 1 ? numberText(value, 1, 1) : value}</span>
       </div>
       <Slider aria-label={label} min={min} max={max} step={step} value={[value]} onValueChange={(x) => onChange(Array.isArray(x) ? x[0] : x)} />
     </div>
@@ -358,7 +359,7 @@ export default function CardBuilder({ design, loaded, onDesign: setDesign, onLoa
             <div className="text-5xl leading-none font-semibold tracking-tight tabular-nums">{value ? value.cost : '…'}</div>
             {value && (
               <div className="text-muted-foreground tabular-nums">
-                价值 {value.total.toFixed(2)} 张 = 单次 {value.once.toFixed(2)} × {value.times.toFixed(2)} 次{value.body ? ` + 身体 ${value.body.toFixed(2)}` : ''}
+                价值 {numberText(value.total, 2, 2)} 张 = 单次 {numberText(value.once, 2, 2)} × {numberText(value.times, 2, 2)} 次{value.body ? ` + 身体 ${numberText(value.body, 2, 2)}` : ''}
               </div>
             )}
             {value && design.cost !== value.cost && (
@@ -499,8 +500,8 @@ export default function CardBuilder({ design, loaded, onDesign: setDesign, onLoa
                   </TableCell>
                   <TableCell>{SKILLS[k].cost}</TableCell>
                   <TableCell className={off > 0 ? 'text-destructive' : off < 0 ? 'text-emerald-400' : ''}>{fair.cost}</TableCell>
-                  <TableCell>{fair.total.toFixed(2)}</TableCell>
-                  <TableCell>{played ? played.casts.toFixed(2) : '–'}</TableCell>
+                  <TableCell>{numberText(fair.total, 2, 2)}</TableCell>
+                  <TableCell>{played ? numberText(played.casts, 2, 2) : '–'}</TableCell>
                   <TableCell className={played && played.casts * (m?.deals ?? 0) >= 20 ? (played.wins > 1 / size + 0.1 ? 'text-emerald-400' : played.wins < 1 / size - 0.1 ? 'text-destructive' : '') : 'text-muted-foreground'}>
                     {played ? pct(played.wins) : '–'}
                   </TableCell>

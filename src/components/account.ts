@@ -5,8 +5,11 @@ import { useSyncExternalStore } from 'react'
 
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
 
-/** `username`: unique on the site, never changed; `name`: shown at the tables. `claims`: how many times the account has been given chips again (领取; CLAIMS at most). */
-export type User = { id: string; username: string; name: string; chips: number; claims: number }
+import { changeSettings, settingsNow } from '@/components/useSettings'
+import { type Formats, formatsFrom, formatsText } from '@/shared/formats'
+
+/** `username`: unique on the site, never changed; `name`: shown at the tables. `claims`: how many times the account has been given chips again (领取; CLAIMS at most). `formats`: how they have dates, numbers and money written, as JSON (shared/formats.ts); null: nothing chosen. */
+export type User = { id: string; username: string; name: string; chips: number; claims: number; formats: string | null }
 type State = { user: User | null; google: boolean; dev?: boolean; asking?: Asking | null; isSkipped?: boolean }
 /** A game asked for while signed out: where it is, and what opens it once signed in. */
 type Asking = { href: string; then: () => void }
@@ -24,7 +27,27 @@ function set(next: State) {
     state = { ...state, asking: null }
     queueMicrotask(then)
   }
+  if (state.user) shareFormats(state.user, was?.user ?? null)
   for (const l of listeners) l()
+}
+
+/** The account's formats are this browser's too; an account that has chosen none, as it is signed in, takes the browser's. */
+function shareFormats(user: User, was: User | null) {
+  const here = formatsText(settingsNow().formats)
+  if (user.formats === here) return
+  if (!user.formats && user.id !== was?.id) void keepFormats(settingsNow().formats)
+  else if (user.formats !== was?.formats) changeSettings({ formats: formatsFrom(user.formats) })
+}
+async function keepFormats(formats: Formats) {
+  if (!state?.user) return
+  state = { ...state, user: { ...state.user, formats: formatsText(formats) } }
+  await post('/api/me/formats', { formats }).catch(() => {})
+}
+/** Dates, numbers and money written otherwise from now on: here at once, and wherever else the account is signed in. */
+export function changeFormats(change: Partial<Formats>) {
+  const formats = { ...settingsNow().formats, ...change }
+  changeSettings({ formats })
+  void keepFormats(formats)
 }
 
 /** Asks who this browser is signed in as. */

@@ -8,6 +8,7 @@ import { buy, loadOwned, useAccount } from '@/components/account'
 import { GlassButton, GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/kit'
 import { chooseSkin, chosenSkin } from '@/puzzles/anycube/chosen'
 import { DEFAULT_SKIN, SKINS, type Skin, itemOf } from '@/puzzles/anycube/skins'
+import { numberText } from '@/shared/formats'
 
 /** A Cubico's face, small: its front's pixels. */
 function Face({ skin }: { skin: Skin }) {
@@ -66,7 +67,7 @@ export default function AnycubeCubico({ open, onClose, onChoose }: { open: boole
     <GlassDialog open={open} onOpenChange={(on) => !on && !busy && onClose()}>
       <GlassDialogContent className="w-[min(92vw,380px)]">
         <GlassDialogTitle>选择你的 Cubico</GlassDialogTitle>
-        {user && <GlassDialogDescription className="tabular-nums">{`筹码 ${user.chips.toLocaleString('zh-CN')}`}</GlassDialogDescription>}
+        {user && <GlassDialogDescription className="tabular-nums">{`筹码 ${numberText(user.chips)}`}</GlassDialogDescription>}
         <div className="-mx-1 flex max-h-[min(56vh,340px)] flex-col gap-2 overflow-x-hidden overflow-y-auto px-1 py-1 landscape-phone:max-h-[48vh]">
           {SKINS.map((skin) => (
             <div key={skin.id} className="flex h-12 items-center gap-3">
@@ -87,7 +88,7 @@ export default function AnycubeCubico({ open, onClose, onChoose }: { open: boole
                   </GlassButton>
                 ) : (
                   <GlassButton size="md" className="tabular-nums" disabled={!user || user.chips < skin.price || owned === null} onClick={() => setConfirming(skin.id)}>
-                    {`${skin.price.toLocaleString('zh-CN')} 筹码`}
+                    {`${numberText(skin.price)} 筹码`}
                   </GlassButton>
                 )}
               </span>
