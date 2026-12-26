@@ -1,5 +1,6 @@
 // The account this browser is signed in as (worker/auth.ts): known once the page has asked, and
-// kept here for every screen. Signing in is with a passkey or with Google.
+// kept here for every screen. Signing in is with a passkey or with Google: asked of this site, or, where it says so, of the account
+// service of every site (worker/accounts.ts), at the same paths; its answer is a code, which this site's server takes.
 
 import { useSyncExternalStore } from 'react'
 
@@ -13,6 +14,13 @@ export type User = { id: string; username: string; name: string; chips: number; 
 type State = { user: User | null; google: boolean; dev?: boolean; asking?: Asking | null; isSkipped?: boolean }
 /** A game asked for while signed out: where it is, and what opens it once signed in. */
 type Asking = { href: string; then: () => void }
+
+/** The account service's address, once the page has asked; null: this site signs in by itself. */
+let service: string | null = null
+/** Signed out here while the service did not answer: it still takes the browser for signed in, and is not asked till someone signs in. */
+const SIGNED_OUT_KEY = 'games:signed-out'
+/** How long the page waits to hear from the service whether the browser is signed in there. */
+const SERVICE_MS = 3000
 
 /** Null until the page has asked. */
 let state: State | null = null
@@ -54,11 +62,29 @@ export function changeFormats(change: Partial<Formats>) {
 export async function loadAccount() {
   try {
     const res = await fetch('/api/me', { cache: 'no-store' })
-    set(res.ok ? ((await res.json()) as State) : { user: null, google: false })
+    if (!res.ok) set({ user: null, google: false })
+    else {
+      const { accounts, remember, ...me } = (await res.json()) as State & { accounts?: string; remember?: string }
+      service = accounts ?? null
+      if (remember) void askService('/api/remember', { code: remember }).catch(() => {})
+      set({ ...me, user: me.user ?? (await signedInThere()) })
+    }
   } catch {
     set({ user: null, google: false })
   }
   return state!
+}
+
+/** Signed in on another site, one is signed in here too, asked nothing. */
+async function signedInThere(): Promise<User | null> {
+  if (!service || localStorage.getItem(SIGNED_OUT_KEY)) return null
+  try {
+    const signal = AbortSignal.timeout(SERVICE_MS)
+    const res = await askService('/api/code', {}, signal)
+    return res.ok ? await userIn(res, signal) : null
+  } catch {
+    return null
+  }
 }
 
 export function account() {
@@ -108,6 +134,26 @@ export function useAccount() {
 const post = (path: string, body: object = {}) =>
   fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, origin: location.origin }) })
 
+const askService = (path: string, body: object, signal?: AbortSignal) =>
+  fetch(service + path, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal })
+/** What signs in: asked of whoever does it. */
+const postAuth = (path: string, body: object = {}) => (service ? askService(path, body) : post(path, body))
+
+/** The account an answer signs in to: this site's own, or the service's, whose code goes to this site's server. */
+async function userIn(res: Response, signal?: AbortSignal): Promise<User> {
+  const said = (await res.json()) as { user: User } | { code: string }
+  if ('user' in said) return said.user
+  const here = await fetch('/api/auth/code', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: said.code, origin: location.origin }), signal })
+  if (!here.ok) throw new Error(`code: ${here.status}`)
+  return ((await here.json()) as { user: User }).user
+}
+async function signedIn(res: Response): Promise<'ok'> {
+  const user = await userIn(res)
+  localStorage.removeItem(SIGNED_OUT_KEY)
+  set({ user, google: state?.google ?? false })
+  return 'ok'
+}
+
 /** What went wrong signing in, for the page to say; null when the person cancelled. */
 export type Failure = 'unknown' | 'failed' | 'name' | 'username' | 'taken' | null
 
@@ -124,13 +170,12 @@ function failure(e: unknown): Failure {
 /** Signs in with any passkey this site has on the device (the system asks which). */
 export async function signInWithPasskey(): Promise<Failure | 'ok'> {
   try {
-    const { ticket, options } = await (await post('/api/auth/passkey/sign-in')).json()
+    const { ticket, options } = await (await postAuth('/api/auth/passkey/sign-in')).json()
     const response = await startAuthentication({ optionsJSON: options })
-    const res = await post('/api/auth/passkey/sign-in/verify', { ticket, response })
+    const res = await postAuth('/api/auth/passkey/sign-in/verify', { ticket, response })
     if (res.status === 404) return 'unknown'
     if (!res.ok) return 'failed'
-    set({ user: ((await res.json()) as { user: User }).user, google: state?.google ?? false })
-    return 'ok'
+    return await signedIn(res)
   } catch (e) {
     return failure(e)
   }
@@ -139,14 +184,13 @@ export async function signInWithPasskey(): Promise<Failure | 'ok'> {
 /** A new account, with a passkey made for it. */
 export async function createPasskey(username: string, name: string): Promise<Failure | 'ok'> {
   try {
-    const start = await post('/api/auth/passkey/new', { username, name })
+    const start = await postAuth('/api/auth/passkey/new', { username, name })
     if (!start.ok) return await refusal(start)
     const { ticket, options } = await start.json()
     const response = await startRegistration({ optionsJSON: options })
-    const res = await post('/api/auth/passkey/new/verify', { ticket, response })
-    if (!res.ok) return 'failed'
-    set({ user: ((await res.json()) as { user: User }).user, google: state?.google ?? false })
-    return 'ok'
+    const res = await postAuth('/api/auth/passkey/new/verify', { ticket, response })
+    if (!res.ok) return res.status === 409 ? 'taken' : 'failed'
+    return await signedIn(res)
   } catch (e) {
     return failure(e)
   }
@@ -155,10 +199,9 @@ export async function createPasskey(username: string, name: string): Promise<Fai
 /** A new account, for the one just back from Google. */
 export async function createWithGoogle(username: string, name: string): Promise<Failure | 'ok'> {
   try {
-    const res = await post('/api/auth/google/new', { username, name })
+    const res = await postAuth('/api/auth/google/new', { username, name })
     if (!res.ok) return await refusal(res)
-    set({ user: ((await res.json()) as { user: User }).user, google: state?.google ?? false })
-    return 'ok'
+    return await signedIn(res)
   } catch {
     return 'failed'
   }
@@ -170,8 +213,7 @@ export async function signInAsDev(username: string): Promise<Failure | 'ok'> {
     const res = await post('/api/auth/dev', { username })
     if (res.status === 400) return 'username'
     if (!res.ok) return 'failed'
-    set({ user: ((await res.json()) as { user: User }).user, google: state?.google ?? false })
-    return 'ok'
+    return await signedIn(res)
   } catch {
     return 'failed'
   }
@@ -179,11 +221,14 @@ export async function signInAsDev(username: string): Promise<Failure | 'ok'> {
 
 /** To Google and back, signed in (or, signed in already, with Google added to the account): to `back`, or this page. */
 export function signInWithGoogle(back = location.pathname + location.search) {
+  localStorage.removeItem(SIGNED_OUT_KEY)
   location.assign(`/api/auth/google?back=${encodeURIComponent(back)}&origin=${encodeURIComponent(location.origin)}`)
 }
 
 export async function signOut() {
-  await post('/api/auth/sign-out').catch(() => {})
+  const res = await post('/api/auth/sign-out').catch(() => null)
+  const { isEverywhere } = (res?.ok && ((await res.json().catch(() => null)) as { isEverywhere?: boolean } | null)) || {}
+  if (service && !isEverywhere) localStorage.setItem(SIGNED_OUT_KEY, '1')
   set({ user: null, google: state?.google ?? false })
 }
 

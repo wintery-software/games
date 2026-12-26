@@ -1,7 +1,9 @@
 // Accounts: everyone signs in, with a passkey (WebAuthn) or with Google (OpenID Connect). A browser
 // signed in holds a random token in an HttpOnly cookie; the database keeps only its hash.
 //
-//   GET  /api/me                              { user: { id, username, name, chips, claims, formats } | null, google, dev }
+//   GET  /api/me                              { user: { id, username, name, chips, claims, formats } | null, google, dev,
+//                                             accounts?, remember? }: with the account service on, its address, and what the page is
+//                                             to bring it (accounts.ts)
 //   POST /api/auth/dev                        { username }: on a local server only, signed in by username alone
 //   POST /api/me/name                         { name }: a new name
 //   POST /api/me/formats                      { formats }: how dates, numbers and money are written for them (src/shared/formats.ts)
@@ -13,7 +15,11 @@
 //   GET  /api/auth/google?back=/path          to Google, and back to /api/auth/google/callback, then to `back`
 //                                             (with ?signin=new for one with no account yet)
 //   POST /api/auth/google/new                 { username, name }: the new account, for the one just back from Google
-//   POST /api/auth/sign-out
+//   POST /api/auth/sign-out                   { ok, isEverywhere }
+//
+// With the account service on, a passkey and Google are its business: the page asks it the same (at the same paths), and here only
+//
+//   POST /api/auth/code                       { code }, as it gave the page → { user }
 
 import {
   generateAuthenticationOptions,
@@ -28,6 +34,7 @@ import { isoBase64URL, isoUint8Array } from '@simplewebauthn/server/helpers'
 
 import { NAME_MAX, USERNAME } from '../src/shared/account'
 import { formatsIn, formatsText } from '../src/shared/formats'
+import { accountsOn, adopt, enterByCode, leave, renameThere, serviceUserOf } from './accounts'
 import { isAdmin } from './admin'
 import { accountOf, answerPeer, askPeer, type Credential, join, keep, type PeerAccount } from './peer'
 
@@ -40,6 +47,9 @@ export interface AuthEnv {
   /** The site that shares its players with this one, and the secret the two ask each other by (peer.ts). */
   PEER_ORIGIN?: string
   PEER_KEY?: string
+  /** The account service of every site, and this site's key there (accounts.ts). */
+  ACCOUNTS_ORIGIN?: string
+  ACCOUNTS_KEY?: string
 }
 
 /** Where the site is served. */
@@ -56,9 +66,10 @@ const PASSKEY_DOMAIN = 'wintery.io'
  * changed; `name`: shown at the tables, shared by any number. `claims`: how many times the account has been given chips again (worker/seats.ts, claim). `formats`: how they have dates, numbers and money written, as JSON (src/shared/formats.ts); null: nothing chosen.
  */
 export type User = { id: string; username: string; name: string; chips: number; claims: number; formats: string | null }
-const USER_COLUMNS = 'u.id, u.username, u.name, u.chips, u.claims, u.formats'
+export const USER_COLUMNS = 'u.id, u.username, u.name, u.chips, u.claims, u.formats'
 
-const COOKIE = 'sid'
+/** A browser that this site has signed in by itself, without the account service. */
+export const OLD_COOKIE = 'sid'
 /** Back from Google with no account yet: the ticket for making one. */
 const GOOGLE_NEW_COOKIE = 'gnew'
 const SESSION_DAYS = 365
@@ -77,7 +88,7 @@ export async function sha256(s: string) {
   return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-function cookie(request: Request, name: string) {
+export function cookie(request: Request, name: string) {
   const m = (request.headers.get('Cookie') ?? '').match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`))
   return m ? decodeURIComponent(m[1]) : null
 }
@@ -101,10 +112,12 @@ async function siteOrigin(request: Request, env: AuthEnv) {
   return origin === SITE || (!origin && url.origin === SITE) ? SITE : null
 }
 
-function setCookie(origin: string, name: string, value: string, maxAge: number) {
+export function setCookie(origin: string, name: string, value: string, maxAge: number) {
   const secure = origin.startsWith('https:') ? '; Secure' : ''
   return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`
 }
+
+export const dropCookie = (origin: string, name: string) => setCookie(origin, name, '', 0)
 
 /** A name as given, cleaned; null if it will not do. */
 export function cleanName(raw: unknown) {
@@ -136,7 +149,9 @@ const userById = (env: AuthEnv, id: string) => env.DB.prepare(`SELECT ${USER_COL
 
 /** The account a request comes from, by its cookie. */
 export async function userOf(request: Request, env: AuthEnv): Promise<User | null> {
-  const token = cookie(request, COOKIE)
+  const user = accountsOn(env) ? await serviceUserOf(request, env) : null
+  if (user) return user
+  const token = cookie(request, OLD_COOKIE)
   if (!token) return null
   return await env.DB.prepare(`SELECT ${USER_COLUMNS} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = ? AND s.expires_at > ?`)
     .bind(await sha256(token), now())
@@ -149,7 +164,7 @@ async function signIn(origin: string, env: AuthEnv, userId: string) {
   await env.DB.prepare('INSERT INTO sessions (hash, user_id, expires_at) VALUES (?, ?, ?)')
     .bind(await sha256(token), userId, now() + SESSION_DAYS * 86400_000)
     .run()
-  return setCookie(origin, COOKIE, token, SESSION_DAYS * 86400)
+  return setCookie(origin, OLD_COOKIE, token, SESSION_DAYS * 86400)
 }
 
 const insertUser = (env: AuthEnv, username: string, name: string, id: string) => env.DB.prepare('INSERT INTO users (id, username, name, created_at) VALUES (?, ?, ?, ?)').bind(id, username, name, now())
@@ -197,6 +212,7 @@ async function accountFrom(env: AuthEnv, peer: PeerAccount, credential: Credenti
 
 const json = (body: unknown, init: ResponseInit = {}) => Response.json(body, init)
 const bad = (why = 'bad request', status = 400) => json({ error: why }, { status })
+const withCookies = (body: unknown, cookies: readonly string[]) => json(body, { headers: [['Cache-Control', 'no-store'], ...cookies.map((c) => ['Set-Cookie', c] as [string, string])] })
 
 /** Answers an /api/me or /api/auth request; null for any other path. */
 export async function handleAuth(request: Request, env: AuthEnv): Promise<Response | null> {
@@ -211,6 +227,11 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
   const rpID = origin === SITE ? PASSKEY_DOMAIN : new URL(origin).hostname
 
   if (path === '/api/me' && request.method === 'GET') {
+    if (accountsOn(env)) {
+      const user = await serviceUserOf(request, env)
+      const adopted = user ? null : await adopt(request, env, origin)
+      return withCookies({ user: user ?? adopted?.user ?? (await userOf(request, env)), google: true, dev: !!env.DEV_ORIGINS, accounts: env.ACCOUNTS_ORIGIN, remember: adopted?.remember }, adopted?.cookies ?? [])
+    }
     return json(
       { user: await userOf(request, env), google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), dev: !!env.DEV_ORIGINS },
       { headers: { 'Cache-Control': 'no-store' } },
@@ -235,6 +256,8 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
     if (!user) return bad('signed out', 401)
     const name = cleanName(((await request.json().catch(() => ({}))) as { name?: unknown }).name)
     if (!name) return bad('name')
+    // (A local server's own sign-in is none of the service's.)
+    if (accountsOn(env) && !env.DEV_ORIGINS && !(await renameThere(request, env, name).catch((e) => console.warn(e)))) return bad('no answer', 503)
     await env.DB.prepare('UPDATE users SET name = ? WHERE id = ?').bind(name, user.id).run()
     return json({ user: { ...user, name } })
   }
@@ -248,9 +271,34 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
   }
 
   if (path === '/api/auth/sign-out' && request.method === 'POST') {
-    const token = cookie(request, COOKIE)
+    if (accountsOn(env)) {
+      const { isEverywhere, cookies } = await leave(request, env, origin)
+      return withCookies({ ok: true, isEverywhere }, cookies)
+    }
+    const token = cookie(request, OLD_COOKIE)
     if (token) await env.DB.prepare('DELETE FROM sessions WHERE hash = ?').bind(await sha256(token)).run()
-    return json({ ok: true }, { headers: { 'Set-Cookie': setCookie(origin, COOKIE, '', 0) } })
+    return json({ ok: true, isEverywhere: true }, { headers: { 'Set-Cookie': dropCookie(origin, OLD_COOKIE) } })
+  }
+
+  if (accountsOn(env)) {
+    if (path === '/api/auth/code' && request.method === 'POST') {
+      try {
+        const entered = await enterByCode(request, env, origin, ((await request.json().catch(() => ({}))) as { code?: unknown }).code)
+        return entered ? withCookies({ user: entered.user }, entered.cookies) : bad('code')
+      } catch (e) {
+        console.warn(e)
+        return bad('no answer', 503)
+      }
+    }
+    // To Google by way of the service, which sends the browser back to that page.
+    if (path.startsWith('/api/auth/google') && request.method === 'GET') {
+      const back = URL.parse(url.searchParams.get('back') ?? '/', origin)
+      const to = new URL('/api/auth/google', env.ACCOUNTS_ORIGIN)
+      to.searchParams.set('to', back?.origin === origin ? back.href : origin)
+      return new Response(null, { status: 302, headers: { Location: to.href } })
+    }
+    // (All else is asked of the service: this is a page from before it was on.)
+    return bad('moved', 410)
   }
 
   // ── Passkeys ──────────────────────────────────────────────────────────────
