@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # (By hand, from the Actions page: to deploy main again, as after PEER_KEY is set.)
+  workflow_dispatch:
 
 jobs:
   check:
@@ -26,7 +28,7 @@ jobs:
   # Once everything above passes on main, the site goes live.
   deploy:
     needs: check
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # One deploy at a time, in push order.
@@ -47,4 +49,13 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       - run: npx wrangler deploy
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      # The secret shared with Weat (worker/peer.ts), kept as this repository's; without it the Worker keeps what it has.
+      - run: |
+          KEY=$(tr -d '[:space:]' <<< "$PEER_KEY")
+          [ -n "$KEY" ] || exit 0
+          [ ${#KEY} -ge 32 ] || { echo '::warning::PEER_KEY is shorter than 32 characters: the Worker keeps what it has'; exit 0; }
+          npx wrangler secret put PEER_KEY <<< "$KEY"
+        env:
+          PEER_KEY: ${{ secrets.PEER_KEY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
