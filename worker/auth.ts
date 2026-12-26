@@ -28,6 +28,8 @@ import { isoBase64URL, isoUint8Array } from '@simplewebauthn/server/helpers'
 
 import { NAME_MAX, USERNAME } from '../src/shared/account'
 import { formatsIn, formatsText } from '../src/shared/formats'
+import { isAdmin } from './admin'
+import { accountOf, answerPeer, askPeer, type Credential, join, keep, type PeerAccount } from './peer'
 
 export interface AuthEnv {
   DB: D1Database
@@ -35,6 +37,9 @@ export interface AuthEnv {
   GOOGLE_CLIENT_SECRET?: string
   /** On a local server, the addresses its pages are at, comma-separated (in .env, never deployed). */
   DEV_ORIGINS?: string
+  /** The site that shares its players with this one, and the secret the two ask each other by (peer.ts). */
+  PEER_ORIGIN?: string
+  PEER_KEY?: string
 }
 
 /** Where the site is served. */
@@ -57,6 +62,8 @@ const COOKIE = 'sid'
 /** Back from Google with no account yet: the ticket for making one. */
 const GOOGLE_NEW_COOKIE = 'gnew'
 const SESSION_DAYS = 365
+/** What a new passkey may sign with: EdDSA, ES256 and RS256, which every server can check (of ML-DSA, a Worker's support is a trial). */
+const PASSKEY_ALGORITHMS = [-8, -7, -257]
 const TICKET_MS = 10 * 60_000
 
 const now = () => Date.now()
@@ -65,7 +72,7 @@ function random(bytes: number) {
   return Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-async function sha256(s: string) {
+export async function sha256(s: string) {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))
   return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, '0')).join('')
 }
@@ -114,11 +121,14 @@ export function cleanUsername(raw: unknown) {
   return USERNAME.test(username) ? username : null
 }
 
-/** The username a new account asks for, or the answer that it will not do or is taken. (The unique column is what keeps two accounts from one.) */
+/**
+ * The username a new account asks for, or the answer that it will not do or is taken, here or on Weat (peer.ts). (The unique column is
+ * what keeps two accounts from one. Weat not answering keeps no one from an account.)
+ */
 async function freeUsername(env: AuthEnv, raw: unknown) {
   const username = cleanUsername(raw)
   if (!username) return bad('username')
-  const isTaken = await env.DB.prepare('SELECT 1 FROM users WHERE username = ?').bind(username).first()
+  const isTaken = (await env.DB.prepare('SELECT 1 FROM users WHERE username = ?').bind(username).first()) ?? (await askPeer(env, { username }).catch((e) => (console.warn(e), null)))
   return isTaken ? bad('taken', 409) : username
 }
 
@@ -142,9 +152,10 @@ async function signIn(origin: string, env: AuthEnv, userId: string) {
   return setCookie(origin, COOKIE, token, SESSION_DAYS * 86400)
 }
 
+const insertUser = (env: AuthEnv, username: string, name: string, id: string) => env.DB.prepare('INSERT INTO users (id, username, name, created_at) VALUES (?, ?, ?, ?)').bind(id, username, name, now())
 /** A new account; its id. */
 async function newUser(env: AuthEnv, username: string, name: string, id: string = crypto.randomUUID()) {
-  await env.DB.prepare('INSERT INTO users (id, username, name, created_at) VALUES (?, ?, ?, ?)').bind(id, username, name, now()).run()
+  await insertUser(env, username, name, id).run()
   return id
 }
 
@@ -166,6 +177,24 @@ async function takeTicket(env: AuthEnv, kind: string, id: unknown) {
   return t ? { challenge: t.challenge, data: JSON.parse(t.data) as Record<string, string> } : null
 }
 
+/**
+ * The account of a player of Weat who has proved to be that one, signed in to by this too from now on: theirs here, or a new one with the
+ * same id, username and name. Null: another has the username, or theirs is an admin's, which takes nothing on Weat's word.
+ */
+async function accountFrom(env: AuthEnv, peer: PeerAccount, credential: Credential) {
+  const { id, username, name } = peer.user
+  const here = await accountOf(env, peer)
+  if (here) return !(await isAdmin(env, await userById(env, here))) && (await join(env, here, id, credential)) ? here : null
+  if (!cleanUsername(username)) return null
+  try {
+    await env.DB.batch([insertUser(env, username, cleanName(name) ?? username, id), keep(env, id, credential)])
+    return id
+  } catch (e) {
+    console.warn(e)
+    return null
+  }
+}
+
 const json = (body: unknown, init: ResponseInit = {}) => Response.json(body, init)
 const bad = (why = 'bad request', status = 400) => json({ error: why }, { status })
 
@@ -174,6 +203,8 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
   const url = new URL(request.url)
   const path = url.pathname
   if (!path.startsWith('/api/auth/') && !['/api/me', '/api/me/name', '/api/me/formats'].includes(path)) return null
+  // (From Weat's server, not a page.)
+  if (path === '/api/auth/peer') return await answerPeer(request, env)
   // A POST only from the site's own pages (cookies are SameSite=Lax; this closes the rest).
   const origin = await siteOrigin(request, env)
   if (!origin) return bad('origin', 403)
@@ -241,6 +272,7 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
       userDisplayName: name,
       userID: isoUint8Array.fromUTF8String(userId),
       attestationType: 'none',
+      supportedAlgorithmIDs: PASSKEY_ALGORITHMS,
       excludeCredentials: (existing?.results ?? []).map((p) => ({ id: p.id, transports: p.transports ? (p.transports.split(',') as AuthenticatorTransport[]) : undefined })),
       authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
     })
@@ -254,7 +286,7 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
     if (!t || !body.response) return bad('ticket')
     let verification
     try {
-      verification = await verifyRegistrationResponse({ response: body.response, expectedChallenge: t.challenge, expectedOrigin: origin, expectedRPID: rpID })
+      verification = await verifyRegistrationResponse({ response: body.response, expectedChallenge: t.challenge, expectedOrigin: origin, expectedRPID: rpID, supportedAlgorithmIDs: PASSKEY_ALGORITHMS })
     } catch {
       return bad('passkey')
     }
@@ -285,9 +317,18 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
     const body = (await request.json().catch(() => ({}))) as { ticket?: unknown; response?: AuthenticationResponseJSON }
     const t = await takeTicket(env, 'passkey-sign-in', body.ticket)
     if (!t || !body.response || typeof body.response.id !== 'string') return bad('ticket')
-    const key = await env.DB.prepare('SELECT id, user_id, public_key, counter, transports FROM passkeys WHERE id = ?')
-      .bind(body.response.id)
-      .first<{ id: string; user_id: string; public_key: string; counter: number; transports: string | null }>()
+    const { id } = body.response
+    const here = await env.DB.prepare('SELECT user_id AS userId, public_key AS publicKey, counter, transports FROM passkeys WHERE id = ?')
+      .bind(id)
+      .first<{ userId: string } & NonNullable<PeerAccount['passkey']>>()
+    let peer: PeerAccount | null = null
+    try {
+      if (!here) peer = await askPeer(env, { passkey: id })
+    } catch (e) {
+      console.warn(e)
+      return bad('no answer', 503)
+    }
+    const key = here ?? peer?.passkey
     if (!key) return bad('unknown passkey', 404)
     let verification
     try {
@@ -297,8 +338,8 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
         expectedOrigin: origin,
         expectedRPID: rpID,
         credential: {
-          id: key.id,
-          publicKey: isoBase64URL.toBuffer(key.public_key),
+          id,
+          publicKey: isoBase64URL.toBuffer(key.publicKey),
           counter: key.counter,
           transports: key.transports ? (key.transports.split(',') as AuthenticatorTransport[]) : undefined,
         },
@@ -307,9 +348,12 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
       return bad('passkey')
     }
     if (!verification.verified) return bad('passkey')
-    await env.DB.prepare('UPDATE passkeys SET counter = ? WHERE id = ?').bind(verification.authenticationInfo.newCounter, key.id).run()
-    const headers = { 'Set-Cookie': await signIn(origin, env, key.user_id) }
-    return json({ user: await userById(env, key.user_id) }, { headers })
+    const counter = verification.authenticationInfo.newCounter
+    if (here) await env.DB.prepare('UPDATE passkeys SET counter = ? WHERE id = ?').bind(counter, id).run()
+    const userId = here?.userId ?? (await accountFrom(env, peer!, { id, publicKey: key.publicKey, counter, transports: key.transports }))
+    if (!userId) return bad('unknown passkey', 404)
+    const headers = { 'Set-Cookie': await signIn(origin, env, userId) }
+    return json({ user: await userById(env, userId) }, { headers })
   }
 
   // ── Google ────────────────────────────────────────────────────────────────
@@ -372,10 +416,22 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
     if (!claims?.sub || claims.aud !== env.GOOGLE_CLIENT_ID || !['https://accounts.google.com', 'accounts.google.com'].includes(claims.iss ?? '') || (claims.exp ?? 0) * 1000 < now()) return failed('google')
     let userId = (await env.DB.prepare('SELECT user_id FROM google WHERE sub = ?').bind(claims.sub).first<{ user_id: string }>())?.user_id
     if (!userId) {
-      // Signed in already (with a passkey): Google is added to that account; else a new account, once the page has asked its username and name.
+      // Signed in already (with a passkey): Google is added to that account; else it may be of a player of Weat; else a new account, once the page has asked its username and name.
+      const credential = { sub: claims.sub }
       userId = (await userOf(request, env))?.id
+      if (userId) await keep(env, userId, credential).run()
+      else {
+        try {
+          const peer = await askPeer(env, { google: claims.sub })
+          userId = (peer && (await accountFrom(env, peer, credential))) ?? undefined
+          // (An admin's here: no other is made in its place.)
+          if (peer && !userId && (await accountOf(env, peer))) return failed('google')
+        } catch (e) {
+          console.warn(e)
+          return failed('google')
+        }
+      }
       if (!userId) return failed('new', { 'Set-Cookie': setCookie(t.origin, GOOGLE_NEW_COOKIE, await newTicket(env, 'google-new', claims.sub, {}), TICKET_MS / 1000) })
-      await env.DB.prepare('INSERT INTO google (sub, user_id) VALUES (?, ?)').bind(claims.sub, userId).run()
     }
     const headers = new Headers({ Location: t.back })
     headers.append('Set-Cookie', await signIn(t.origin, env, userId))
