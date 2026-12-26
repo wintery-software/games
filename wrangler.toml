@@ -19,6 +19,8 @@ run_worker_first = ["/api/*"]
 # The site whose players are this one's too (worker/peer.ts), once the secret PEER_KEY is set.
 [vars]
 PEER_ORIGIN = "https://weat.wintery.io"
+# The account service of every site (worker/accounts.ts), once the secret ACCOUNTS_KEY is set. Without either, the site signs players in by itself.
+ACCOUNTS_ORIGIN = "https://accounts.wintery.io"
 
 # One object per online room.
 [[durable_objects.bindings]]

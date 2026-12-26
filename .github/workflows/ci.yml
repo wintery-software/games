@@ -50,12 +50,15 @@ jobs:
       - run: npx wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      # The secret shared with Weat (worker/peer.ts), kept as this repository's; without it the Worker keeps what it has.
+      # The secrets shared with Weat (worker/peer.ts) and with the account service (worker/accounts.ts), kept as this repository's; without one the Worker keeps what it has.
       - run: |
-          KEY=$(tr -d '[:space:]' <<< "$PEER_KEY")
-          [ -n "$KEY" ] || exit 0
-          [ ${#KEY} -ge 32 ] || { echo '::warning::PEER_KEY is shorter than 32 characters: the Worker keeps what it has'; exit 0; }
-          npx wrangler secret put PEER_KEY <<< "$KEY"
+          for NAME in PEER_KEY ACCOUNTS_KEY; do
+            KEY=$(tr -d '[:space:]' <<< "${!NAME}")
+            [ -n "$KEY" ] || continue
+            [ ${#KEY} -ge 32 ] || { echo "::warning::$NAME is shorter than 32 characters: the Worker keeps what it has"; continue; }
+            npx wrangler secret put "$NAME" <<< "$KEY"
+          done
         env:
           PEER_KEY: ${{ secrets.PEER_KEY }}
+          ACCOUNTS_KEY: ${{ secrets.ACCOUNTS_KEY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
