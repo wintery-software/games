@@ -3,6 +3,8 @@ name = "games"
 account_id = "1007604128ff3f3342cfc40d3baa1e30"
 main = "worker/index.ts"
 compatibility_date = "2026-11-01"
+# ML-DSA, for the passkeys made with it on Weat (worker/peer.ts): its server offered it first.
+compatibility_flags = ["webcrypto_modern_algorithms"]
 workers_dev = false
 routes = [{ pattern = "games.wintery.io", custom_domain = true }]
 
@@ -13,6 +15,10 @@ command = "npm run build"
 directory = "./dist"
 binding = "ASSETS"
 run_worker_first = ["/api/*"]
+
+# The site whose players are this one's too (worker/peer.ts), once the secret PEER_KEY is set.
+[vars]
+PEER_ORIGIN = "https://weat.wintery.io"
 
 # One object per online room.
 [[durable_objects.bindings]]
