@@ -10,7 +10,7 @@
 // The player is the one signed in (the cookie).
 //
 // And the reports of a problem met in a game (worker/reports.ts), and the admin screen's own requests
-// (worker/admin.ts).
+// (worker/admin.ts). And, for anyone, whether the database and the rooms work (worker/health.ts).
 
 import { isCode, newCode } from '../src/shared/codes'
 import { handleAdmin, type AdminEnv } from './admin'
@@ -19,6 +19,7 @@ import { EightBallRoom } from './billiards'
 import { BlackjackTable } from './blackjack'
 import { DoudizhuTable } from './doudizhu'
 import { GandengyanTable } from './gandengyan'
+import { handleHealth } from './health'
 import { changeChips, chipsChange, devChips, gandengyanClassicTable } from './seats'
 import { handleReports } from './reports'
 import { handleShop } from './shop'
@@ -59,6 +60,9 @@ export default {
       if (!env.DEV_SETTINGS_SERVER) return new Response('Not found', { status: 404 })
       return fetch(new Request(env.DEV_SETTINGS_SERVER + url.pathname, request))
     }
+    // For the status page, which signs in as nobody (health.ts).
+    const health = await handleHealth(request, env)
+    if (health) return health
     // Everything here is for players signed in.
     const user = await userOf(request, env)
     if (!user) return new Response('Signed out', { status: 401 })
