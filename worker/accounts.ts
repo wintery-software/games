@@ -11,7 +11,8 @@
 // It is all off without ACCOUNTS_ORIGIN (its address) and ACCOUNTS_KEY (this site's key there, of 32 characters or more): the site then
 // signs players in by itself (auth.ts).
 
-import { type AuthEnv, cleanName, cleanUsername, cookie, dropCookie, OLD_COOKIE, setCookie, sha256, type User, USER_COLUMNS } from './auth'
+import { type Formats, formatsFrom, formatsIn } from '../src/shared/formats'
+import { type AuthEnv, cleanName, cleanUsername, cookie, dropCookie, OLD_COOKIE, setCookie, sha256, type User, USER_COLUMNS, userById } from './auth'
 
 const ANSWER_MS = 4000
 const KEY_LENGTH_MIN = 32
@@ -26,13 +27,14 @@ const COOKIE = '__Host-games-session'
 const DEV_COOKIE = 'games-session'
 const cookieName = (origin: string) => (origin.startsWith('https:') ? COOKIE : DEV_COOKIE)
 
-type Told = { token: string; user: { id: string; username: string; name: string }; expiresAt: number; remember?: string }
+type Preferences = { formats: { value: Formats; changedAt: number } | null }
+type Told = { token: string; user: { id: string; username: string; name: string }; expiresAt: number; preferences?: Preferences; remember?: string }
 
 export const accountsOn = (env: AuthEnv) => !!env.ACCOUNTS_ORIGIN && !!env.ACCOUNTS_KEY && env.ACCOUNTS_KEY.length >= KEY_LENGTH_MIN
 
 /** What the service says; null: it knows no such code or token. Throws if it gives no answer. */
-async function ask<T = Told>(env: AuthEnv, path: string, body: object): Promise<T | null> {
-  const res = await fetch(`${env.ACCOUNTS_ORIGIN}/api/session${path}`, {
+export async function ask<T = Told>(env: AuthEnv, path: string, body: object): Promise<T | null> {
+  const res = await fetch(`${env.ACCOUNTS_ORIGIN}/api/${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.ACCOUNTS_KEY}` },
     body: JSON.stringify(body),
@@ -60,16 +62,43 @@ async function accountOf(env: AuthEnv, { id, username, name }: Told['user']) {
   return id
 }
 
+/**
+ * How the player has dates, numbers and money written is the same on every site: of the choice here and the service's, the later one
+ * holds, and the service is told of one it does not have. (The other preference, the language, is none of this site's: it has one.)
+ */
+export async function shareFormats(env: AuthEnv, token: string, id: string, theirs: Preferences['formats'] | undefined) {
+  if (theirs === undefined) return
+  const take = ({ value, changedAt }: NonNullable<typeof theirs>) =>
+    env.DB.prepare('UPDATE users SET formats = ?2, formats_changed_at = ?3 WHERE id = ?1 AND COALESCE(formats_changed_at, -1) <= ?3').bind(id, JSON.stringify(formatsIn(value)), changedAt).run()
+  const mine = await env.DB.prepare('SELECT formats, formats_changed_at AS changedAt FROM users WHERE id = ? AND formats_changed_at IS NOT NULL').bind(id).first<{ formats: string | null; changedAt: number }>()
+  if (theirs && theirs.changedAt >= (mine?.changedAt ?? -1)) return void (await take(theirs))
+  if (!mine) return
+  try {
+    const told = await ask<{ preferences: Preferences }>(env, 'session/preferences', { token, preferences: { formats: { value: formatsFrom(mine.formats), changedAt: mine.changedAt } } })
+    if (told?.preferences.formats) await take(told.preferences.formats)
+  } catch (e) {
+    // (Told again the next time the service is asked of the browser.)
+    console.warn(e)
+  }
+}
+
+/** A choice of the formats just made here, for the service. */
+export async function tellFormats(request: Request, env: AuthEnv, id: string) {
+  const token = tokenOf(request, env)
+  if (token) await shareFormats(env, token, id, null)
+}
+
 /** The browser is signed in here as the service says: the account, and the cookies to set. */
-async function enter(env: AuthEnv, origin: string, { token, user, expiresAt }: Told, id: string) {
+async function enter(env: AuthEnv, origin: string, { token, user, expiresAt, preferences }: Told, id: string) {
   const at = Date.now()
   await env.DB.batch([
     env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(at),
     env.DB.prepare('INSERT INTO sessions (hash, user_id, expires_at, checked_at) VALUES (?, ?, ?, ?)').bind(await sha256(token), id, expiresAt, at),
     env.DB.prepare('UPDATE users SET name = ?2 WHERE id = ?1 AND name <> ?2').bind(id, cleanName(user.name) ?? user.username),
   ])
+  await shareFormats(env, token, id, preferences?.formats)
   return {
-    user: (await env.DB.prepare(`SELECT ${USER_COLUMNS} FROM users u WHERE u.id = ?`).bind(id).first<User>())!,
+    user: (await userById(env, id))!,
     cookies: [setCookie(origin, cookieName(origin), token, Math.floor((expiresAt - at) / 1000)), dropCookie(origin, OLD_COOKIE)],
   }
 }
@@ -91,7 +120,7 @@ export async function serviceUserOf(request: Request, env: AuthEnv): Promise<Use
   if (!isMine) return user
   let told: Told | null
   try {
-    told = await ask(env, '', { token })
+    told = await ask(env, 'session', { token })
   } catch (e) {
     console.warn(e)
     return user
@@ -105,13 +134,14 @@ export async function serviceUserOf(request: Request, env: AuthEnv): Promise<Use
     env.DB.prepare('UPDATE sessions SET checked_at = ? WHERE hash = ?').bind(Date.now(), hash),
     env.DB.prepare('UPDATE users SET name = ?2 WHERE id = ?1 AND name <> ?2').bind(user.id, name),
   ])
-  return { ...user, name }
+  await shareFormats(env, token, user.id, told.preferences?.formats)
+  return await userById(env, user.id)
 }
 
 /** The page has a code of the service's: the browser is signed in here. Null: the code is good no more. Throws if it cannot be told. */
 export async function enterByCode(request: Request, env: AuthEnv, origin: string, code: unknown) {
   if (typeof code !== 'string') return null
-  const told = await ask(env, '/code', { code })
+  const told = await ask(env, 'session/code', { code })
   if (!told) return null
   const entered = await enter(env, origin, told, await accountOf(env, told.user))
   // (Whoever was signed in by this browser before is no more.)
@@ -127,7 +157,7 @@ export async function adopt(request: Request, env: AuthEnv, origin: string) {
   const old = cookie(request, OLD_COOKIE)
   if (!old) return null
   try {
-    const told = await ask(env, '/adopt', { token: old })
+    const told = await ask(env, 'session/adopt', { token: old })
     if (!told) return null
     const hash = await sha256(old)
     const was = await env.DB.prepare('SELECT user_id FROM sessions WHERE hash = ?').bind(hash).first<{ user_id: string }>()
@@ -148,8 +178,8 @@ export async function leave(request: Request, env: AuthEnv, origin: string) {
   let isEverywhere = true
   try {
     // (One from before has to be the service's to be ended there.)
-    const its = token ?? (old && (await ask(env, '/adopt', { token: old }))?.token)
-    if (its) await ask(env, '/end', { token: its })
+    const its = token ?? (old && (await ask(env, 'session/adopt', { token: old }))?.token)
+    if (its) await ask(env, 'session/end', { token: its })
   } catch (e) {
     console.warn(e)
     isEverywhere = false
@@ -161,5 +191,5 @@ export async function leave(request: Request, env: AuthEnv, origin: string) {
 /** A new name, kept by the service: as it has it now. Null: signed in no more, or not by it. Throws if it gives no answer. */
 export async function renameThere(request: Request, env: AuthEnv, name: string) {
   const token = tokenOf(request, env)
-  return token ? ((await ask<Pick<Told, 'user'>>(env, '/name', { token, name }))?.user.name ?? null) : null
+  return token ? ((await ask<Pick<Told, 'user'>>(env, 'session/name', { token, name }))?.user.name ?? null) : null
 }
