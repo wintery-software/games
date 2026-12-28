@@ -1,8 +1,8 @@
 {
   "extends": "astro/tsconfigs/strict",
   "include": [".astro/types.d.ts", "**/*"],
-  // (The health check's, the username's, the other site's players', the account service's, the workshop's and the reports' servers' tests run the worker, which is typed on its own, in worker/tsconfig.json.)
-  "exclude": ["dist", "worker", "test/healthServer.test.ts", "test/username.test.ts", "test/peer.test.ts", "test/accounts.test.ts", "test/anycubeWorkshopServer.test.ts", "test/reportsServer.test.ts"],
+  // (The health check's, the username's, the other site's players', the account service's, the time played's, the workshop's and the reports' servers' tests run the worker, which is typed on its own, in worker/tsconfig.json.)
+  "exclude": ["dist", "worker", "test/healthServer.test.ts", "test/username.test.ts", "test/peer.test.ts", "test/accounts.test.ts", "test/plays.test.ts", "test/anycubeWorkshopServer.test.ts", "test/reportsServer.test.ts"],
   "compilerOptions": {
     "jsx": "react-jsx",
     "noUnusedLocals": true,

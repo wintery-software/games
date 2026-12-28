@@ -7,6 +7,8 @@ import { ROOM_CLOCKS, type FromRoom, type Seats, type Stroke, type ToRoom } from
 import { DT, MAX_SPEED, cloneBalls, freeSpot, isMoving, kick, newEvents, step, type Ball, type Sim } from '../src/billiards/physics'
 import { apply, judge, newBalls, newRules, other, timeOut, type Player, type Rules } from '../src/billiards/rules'
 import { isUserId } from '../src/shared/codes'
+import type { AuthEnv } from './auth'
+import { playIn } from './plays'
 
 /** A room nobody is in is removed after this long. */
 const IDLE_MS = 30 * 60 * 1000
@@ -32,10 +34,10 @@ type Saved = {
   touched: number
 }
 
-export class EightBallRoom extends DurableObject<object> {
+export class EightBallRoom extends DurableObject<Pick<AuthEnv, 'DB'>> {
   room: Saved | null = null
 
-  constructor(ctx: DurableObjectState, env: object) {
+  constructor(ctx: DurableObjectState, env: Pick<AuthEnv, 'DB'>) {
     super(ctx, env)
     ctx.blockConcurrencyWhile(async () => {
       this.room = (await ctx.storage.get<Saved>('room')) ?? null
@@ -103,6 +105,7 @@ export class EightBallRoom extends DurableObject<object> {
       return new Response(null, { status: 101, webSocket: client })
     }
 
+    this.countTime(null)
     // The same player in another tab: the newer one keeps the seat.
     for (const old of this.ctx.getWebSockets(id)) {
       send(old, { t: 'error', code: 'replaced' })
@@ -112,6 +115,7 @@ export class EightBallRoom extends DurableObject<object> {
     this.ctx.acceptWebSocket(server, [id])
     server.serializeAttachment({ seat })
     room.ids[seat] = id
+    this.countTime(server)
     room.touched = Date.now()
     // Back in an empty room: the clock starts again for whoever's turn it is.
     if (wasEmpty && this.live()) room.deadline = this.turnEnds(0)
@@ -134,6 +138,7 @@ export class EightBallRoom extends DurableObject<object> {
       return
     }
     room.touched = Date.now()
+    this.countTime(ws)
 
     if (msg.t === 'live') {
       // Not stored: passed straight on to the other player.
@@ -171,6 +176,7 @@ export class EightBallRoom extends DurableObject<object> {
 
     if (msg.t === 'end') {
       // Either player may quit: the room goes, and both are sent away.
+      this.countTime(null, this.sockets())
       this.broadcast({ t: 'ended' })
       for (const s of this.ctx.getWebSockets()) s.close(4001, 'ended')
       this.room = null
@@ -205,6 +211,7 @@ export class EightBallRoom extends DurableObject<object> {
   async webSocketClose(ws: WebSocket) {
     const room = this.room
     if (!room) return
+    this.countTime(null, [ws])
     room.touched = Date.now()
     this.broadcast({ t: 'seats', ...this.seats(ws) }, ws)
     await this.save()
@@ -226,6 +233,7 @@ export class EightBallRoom extends DurableObject<object> {
         return
       }
     } else if (this.live() && room.deadline && now >= room.deadline + GRACE_MS) {
+      this.countTime(null)
       const by = room.rules.turn
       room.rules = timeOut(room.rules)
       room.deadline = this.turnEnds(0)
@@ -290,6 +298,22 @@ export class EightBallRoom extends DurableObject<object> {
   }
 
   // ── Plumbing ──────────────────────────────────────────────────────────────
+
+  /**
+   * The time each player here has played (plays.ts), up to now: `by` has just done something, those `leaving` go. One who waits for the
+   * other's shot, both of them here, plays too. (So it is asked before anything changes whose turn it is, or who is here.)
+   */
+  private countTime(by: WebSocket | null, leaving: WebSocket[] = []) {
+    const room = this.room!
+    const here = [...new Set([...this.sockets(), ...leaving])]
+    const seatOf = (ws: WebSocket) => (ws.deserializeAttachment() as { seat: Player }).seat
+    const areBoth = new Set(here.map(seatOf)).size === 2
+    for (const ws of here) {
+      const seat = seatOf(ws)
+      const event = { isInput: ws === by, isEnd: leaving.includes(ws), isWaiting: this.live() && areBoth && room.rules.turn !== seat }
+      playIn(this.env, ws, room.ids[seat]!, '/billiards/eight-ball/', event)
+    }
+  }
 
   private left() {
     const room = this.room

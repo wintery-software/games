@@ -6,7 +6,9 @@
 import { DurableObject } from 'cloudflare:workers'
 
 import { isUserId } from '../src/shared/codes'
-import { checkIn, chipsAfter, claim, releaseWay, unclaim, writeChips, type ChipsChange, type DevChips, type SeatsEnv } from './seats'
+import type { PlayEvent } from '../src/shared/playClock'
+import { playIn } from './plays'
+import { checkIn, chipsAfter, claim, pageOf, releaseWay, unclaim, writeChips, type ChipsChange, type DevChips, type SeatsEnv } from './seats'
 
 export const HOLD_MS = 3 * 60_000
 export const IDLE_MS = 30 * 60_000
@@ -158,6 +160,7 @@ export abstract class CardTable<Saved extends SavedSeats, Game extends { drain()
       if (saved.leaving) saved.leaving[seat] = false
       saved.names[seat] = name
       this.arrived(seat)
+      this.countTime(server, id, { isInput: true })
     }
     saved.touched = Date.now()
     send(server, this.hello(seat))
@@ -178,6 +181,7 @@ export abstract class CardTable<Saved extends SavedSeats, Game extends { drain()
     const id = this.ctx.getTags(ws)[0]
     saved.touched = Date.now()
     await this.heard(ws, id, saved.ids.indexOf(id), msg)
+    if (this.saved?.ids.includes(id)) this.countTime(ws, id, { isInput: true })
   }
 
   async webSocketClose(ws: WebSocket) {
@@ -185,6 +189,7 @@ export abstract class CardTable<Saved extends SavedSeats, Game extends { drain()
     if (!saved || !this.table) return
     const id = this.ctx.getTags(ws)[0]
     const seat = saved.ids.indexOf(id)
+    if (seat >= 0) this.countTime(ws, id, { isEnd: true })
     if (seat >= 0 && !this.online(seat, ws)) saved.away[seat] = Date.now()
     saved.touched = Date.now()
     await this.after(ws)
@@ -236,6 +241,7 @@ export abstract class CardTable<Saved extends SavedSeats, Game extends { drain()
     const id = saved.ids[s]
     const chips = this.chipsOf(s) ?? 0
     if (!id || !this.leaveSeat(s)) return false
+    for (const ws of this.ctx.getWebSockets(id)) this.countTime(ws, id, { isEnd: true })
     saved.ids[s] = null
     saved.names[s] = ''
     saved.ready[s] = false
@@ -295,6 +301,11 @@ export abstract class CardTable<Saved extends SavedSeats, Game extends { drain()
   }
 
   // ── Plumbing ─────────────────────────────────────────────────────────────
+
+  /** The time this player, who sits here, has played (plays.ts). One who only watches does not. */
+  private countTime(ws: WebSocket, id: string, event: PlayEvent) {
+    playIn(this.env, ws, id, pageOf(this.at), event)
+  }
 
   protected sockets(except?: WebSocket) {
     return this.ctx.getWebSockets().filter((ws) => ws !== except && ws.readyState === WebSocket.OPEN)
