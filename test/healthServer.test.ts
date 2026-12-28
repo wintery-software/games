@@ -17,26 +17,19 @@ beforeEach(async () => {
 })
 
 const envOf = (first: () => Promise<unknown>, back: () => Promise<unknown>) => ({ DB: { prepare: () => ({ first }) }, EIGHT_BALL_ROOMS: { getByName: () => ({ back }) } }) as never
-const ask = (env: never, path = '/api/health/parts') => handleHealth(new Request(`http://x${path}`), env)
+const ask = (env: never) => handleHealth(new Request('http://x/api/health'), env)
 
 test.each([
-  ['both work', works, works, { database: true, rooms: true }],
-  ['the database fails', fails, works, { database: false, rooms: true }],
-  ['the rooms never answer', works, hangs, { database: true, rooms: false }],
-])('%s', async (_, first, back, parts) => {
+  ['both work', works, works, 200, 'pass', 'pass', 'pass'],
+  ['the database fails', fails, works, 503, 'fail', 'pass', 'fail'],
+  ['the rooms never answer', works, hangs, 503, 'fail', 'fail', 'pass'],
+])('%s', async (_, first, back, code, status, rooms, database) => {
   const asked = ask(envOf(first, back))
   await vi.advanceTimersByTimeAsync(4000)
   const r = (await asked)!
-  expect(r.status).toBe(200)
-  expect(r.headers.get('Cache-Control')).toBe('no-store')
-  expect(await r.json()).toEqual(parts)
-  // The same, as every site says it.
-  const all = (await ask(envOf(first, back), '/api/health'))!
-  const said = (isWorking: boolean) => ({ status: isWorking ? 'pass' : 'fail' })
-  const isWorking = parts.database && parts.rooms
-  expect(all.status).toBe(isWorking ? 200 : 503)
-  expect([all.headers.get('Content-Type'), all.headers.get('Cache-Control')]).toEqual(['application/health+json', 'no-store'])
-  expect(await all.json()).toEqual({ ...said(isWorking), checks: { rooms: [said(parts.rooms)], database: [said(parts.database)] } })
+  expect(r.status).toBe(code)
+  expect([r.headers.get('Content-Type'), r.headers.get('Cache-Control')]).toEqual(['application/health+json', 'no-store'])
+  expect(await r.json()).toEqual({ status, checks: { rooms: [{ status: rooms }], database: [{ status: database }] } })
 })
 
 test('asked again at once, it asks nothing of the database; later, it does', async () => {
@@ -51,5 +44,5 @@ test('asked again at once, it asks nothing of the database; later, it does', asy
 })
 
 test('another address is not its', async () => {
-  expect(await handleHealth(new Request('http://x/api/healthy'), envOf(works, works))).toBeNull()
+  expect(await handleHealth(new Request('http://x/api/health/parts'), envOf(works, works))).toBeNull()
 })
