@@ -17,7 +17,7 @@ beforeEach(async () => {
 })
 
 const envOf = (first: () => Promise<unknown>, back: () => Promise<unknown>) => ({ DB: { prepare: () => ({ first }) }, EIGHT_BALL_ROOMS: { getByName: () => ({ back }) } }) as never
-const ask = (env: never) => handleHealth(new Request('http://x/api/health/parts'), env)
+const ask = (env: never, path = '/api/health/parts') => handleHealth(new Request(`http://x${path}`), env)
 
 test.each([
   ['both work', works, works, { database: true, rooms: true }],
@@ -30,6 +30,13 @@ test.each([
   expect(r.status).toBe(200)
   expect(r.headers.get('Cache-Control')).toBe('no-store')
   expect(await r.json()).toEqual(parts)
+  // The same, as every site says it.
+  const all = (await ask(envOf(first, back), '/api/health'))!
+  const said = (isWorking: boolean) => ({ status: isWorking ? 'pass' : 'fail' })
+  const isWorking = parts.database && parts.rooms
+  expect(all.status).toBe(isWorking ? 200 : 503)
+  expect([all.headers.get('Content-Type'), all.headers.get('Cache-Control')]).toEqual(['application/health+json', 'no-store'])
+  expect(await all.json()).toEqual({ ...said(isWorking), checks: { rooms: [said(parts.rooms)], database: [said(parts.database)] } })
 })
 
 test('asked again at once, it asks nothing of the database; later, it does', async () => {
@@ -44,5 +51,5 @@ test('asked again at once, it asks nothing of the database; later, it does', asy
 })
 
 test('another address is not its', async () => {
-  expect(await handleHealth(new Request('http://x/api/health'), envOf(works, works))).toBeNull()
+  expect(await handleHealth(new Request('http://x/api/healthy'), envOf(works, works))).toBeNull()
 })
