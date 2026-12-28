@@ -22,6 +22,10 @@ PEER_ORIGIN = "https://weat.wintery.io"
 # The account service of every site (worker/accounts.ts), once the secret ACCOUNTS_KEY is set. Without either, the site signs players in by itself.
 ACCOUNTS_ORIGIN = "https://accounts.wintery.io"
 
+# What players have played is reported to the account service (worker/plays.ts).
+[triggers]
+crons = ["*/5 * * * *"]
+
 # One object per online room.
 [[durable_objects.bindings]]
 name = "EIGHT_BALL_ROOMS"

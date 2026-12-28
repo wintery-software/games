@@ -13,6 +13,7 @@ import { watchGame } from '@/components/reportFacts'
 import { go, SCREENS, screenOf } from '@/components/nav'
 import { share } from '@/components/share'
 import { useCoarse } from '@/components/useCoarse'
+import { usePlayTime } from '@/components/usePlayTime'
 import { useSettings } from '@/components/useSettings'
 import { TILT_ENABLED, useTilt } from '@/components/useTilt'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
@@ -84,6 +85,7 @@ export default function GameBase({
   footLift = 0,
   footAlign = 'center',
   inGame,
+  isInRoom = false,
   report,
   onCover,
   children,
@@ -97,6 +99,8 @@ export default function GameBase({
   footAlign?: 'center' | 'end'
   /** Always given, so no game forgets it: null with nothing in progress. */
   inGame: InGame | null
+  /** Played in a room of the server's, which counts the time played itself (usePlayTime.ts). */
+  isInRoom?: boolean
   report?: ReportPlace
   onCover?: (open: boolean) => void
   children: ReactNode
@@ -108,6 +112,7 @@ export default function GameBase({
   useTilt(TILT_ENABLED && settings.tilt)
   // How smoothly the game draws, how it is played, and the page's errors, for a report of a problem.
   useEffect(watchGame, [])
+  usePlayTime(isInRoom)
   const [at, setAt] = useState(16)
   // The bar's foot, var(--bar), and the safe area's, read off an element that stands between them: --bar is a
   // calc(), not a number to parse. The toaster stands below the safe area by itself, so it is taken off.

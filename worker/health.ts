@@ -1,5 +1,9 @@
-// Whether what the online games need works, at GET /api/health/parts: { database, rooms }, for the company's status page
-// (status.wintery.io). Anyone may ask, so it says nothing else, and each running copy of the Worker keeps an answer for CACHE_MS.
+// Whether what the online games need works, for the company's status page (status.wintery.io). Anyone may ask, so it says nothing
+// else, and each running copy of the Worker keeps an answer for CACHE_MS.
+//
+//   GET /api/health         as every site of wintery.io says it: { status, checks: { rooms: [{ status }], database: [{ status }] } },
+//                           each 'pass' or 'fail'; 503 if any fails
+//   GET /api/health/parts   { database, rooms }, true or false: what the status page read first, kept till it does no more
 
 import type { AuthEnv } from './auth'
 import type { EightBallRoom } from './billiards'
@@ -24,7 +28,8 @@ let last = { checkedAt: 0, parts: { database: false, rooms: false } }
 
 /** The health check's answer to `request`, or null if it is not its. */
 export async function handleHealth(request: Request, env: HealthEnv): Promise<Response | null> {
-  if (request.method !== 'GET' || new URL(request.url).pathname !== '/api/health/parts') return null
+  const { pathname } = new URL(request.url)
+  if (request.method !== 'GET' || !['/api/health', '/api/health/parts'].includes(pathname)) return null
   if (Date.now() - last.checkedAt >= CACHE_MS) {
     const [database, rooms] = await Promise.all([
       answers(() => env.DB.prepare('SELECT 1').first()),
@@ -33,5 +38,12 @@ export async function handleHealth(request: Request, env: HealthEnv): Promise<Re
     ])
     last = { checkedAt: Date.now(), parts: { database, rooms } }
   }
-  return Response.json(last.parts, { headers: { 'Cache-Control': 'no-store' } })
+  const { database, rooms } = last.parts
+  if (pathname === '/api/health/parts') return Response.json({ database, rooms }, { headers: { 'Cache-Control': 'no-store' } })
+  const said = (isWorking: boolean) => ({ status: isWorking ? 'pass' : 'fail' })
+  const isWorking = database && rooms
+  return Response.json(
+    { ...said(isWorking), checks: { rooms: [said(rooms)], database: [said(database)] } },
+    { status: isWorking ? 200 : 503, headers: { 'Content-Type': 'application/health+json', 'Cache-Control': 'no-store' } },
+  )
 }

@@ -33,8 +33,8 @@ import {
 import { isoBase64URL, isoUint8Array } from '@simplewebauthn/server/helpers'
 
 import { NAME_MAX, USERNAME } from '../src/shared/account'
-import { formatsIn, formatsText } from '../src/shared/formats'
-import { accountsOn, adopt, enterByCode, leave, renameThere, serviceUserOf } from './accounts'
+import { formatsIn } from '../src/shared/formats'
+import { accountsOn, adopt, enterByCode, leave, renameThere, serviceUserOf, tellFormats } from './accounts'
 import { isAdmin } from './admin'
 import { accountOf, answerPeer, askPeer, type Credential, join, keep, type PeerAccount } from './peer'
 
@@ -145,7 +145,7 @@ async function freeUsername(env: AuthEnv, raw: unknown) {
   return isTaken ? bad('taken', 409) : username
 }
 
-const userById = (env: AuthEnv, id: string) => env.DB.prepare(`SELECT ${USER_COLUMNS} FROM users u WHERE u.id = ?`).bind(id).first<User>()
+export const userById = (env: AuthEnv, id: string) => env.DB.prepare(`SELECT ${USER_COLUMNS} FROM users u WHERE u.id = ?`).bind(id).first<User>()
 
 /** The account a request comes from, by its cookie. */
 export async function userOf(request: Request, env: AuthEnv): Promise<User | null> {
@@ -265,8 +265,10 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
   if (path === '/api/me/formats' && request.method === 'POST') {
     const user = await userOf(request, env)
     if (!user) return bad('signed out', 401)
-    const formats = formatsText(formatsIn(((await request.json().catch(() => ({}))) as { formats?: unknown }).formats))
-    await env.DB.prepare('UPDATE users SET formats = ? WHERE id = ?').bind(formats, user.id).run()
+    // (All of it automatic is a choice too, and kept as one: null is none made.)
+    const formats = JSON.stringify(formatsIn(((await request.json().catch(() => ({}))) as { formats?: unknown }).formats))
+    await env.DB.prepare('UPDATE users SET formats = ?, formats_changed_at = ? WHERE id = ?').bind(formats, now(), user.id).run()
+    if (accountsOn(env)) await tellFormats(request, env, user.id)
     return json({ formats })
   }
 

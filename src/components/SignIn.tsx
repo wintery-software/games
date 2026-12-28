@@ -21,7 +21,7 @@ const WRONG = {
   taken: { field: 'username', message: '此用户名已被使用' },
   name: { field: 'name', message: '此昵称不可用' },
 } as const
-const SAY = { unknown: '此通行密钥未注册', failed: '登录失败' }
+const SAY = { unknown: '此通行密钥未注册', failed: '登录失败', limit: '此网络创建的账号过多，请于明日重试' }
 
 /** The main choices, a new account (with a passkey, or with Google), or (a local server) by username alone. */
 type Mode = 'main' | 'make' | 'google' | 'dev'
@@ -103,7 +103,7 @@ export default function SignIn({ open, google, dev, back, onSkip, onCancel }: { 
     setSaid(null)
     const r = await f()
     setBusy(false)
-    if (r === 'unknown' || r === 'failed') setSaid(SAY[r])
+    if (r === 'unknown' || r === 'failed' || r === 'limit') setSaid(SAY[r])
     return r
   }
 

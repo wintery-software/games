@@ -1027,6 +1027,7 @@ export default function EightBall() {
 
   return (
     <GameBase
+      isInRoom={vs === 'online'}
       dev={DEV_CONFIG}
       statusBelow={sideways ? undefined : row}
       // Online, before the game: the room's code and its link, to send to the other player.

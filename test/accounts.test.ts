@@ -19,6 +19,8 @@ let opens: Map<string, string>
 let isUp: boolean
 let asked: string[]
 let count: number
+/** The formats each player has chosen, as the service has them. */
+let formats: Record<string, { value: object; changedAt: number }>
 
 beforeEach(() => {
   vi.useFakeTimers({ now: 1e12 })
@@ -30,21 +32,26 @@ beforeEach(() => {
   isUp = true
   asked = []
   count = 0
+  formats = {}
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     const path = url.replace(`${SERVICE}/api/session`, '')
     asked.push(path)
     if (!isUp) return new Response('', { status: 502 })
     if (new Headers(init.headers).get('Authorization') !== `Bearer ${KEY}`) return Response.json({ error: 'not found' }, { status: 404 })
-    const body = JSON.parse(init.body as string) as { code?: string; token?: string; name?: string }
+    const body = JSON.parse(init.body as string) as { code?: string; token?: string; name?: string; preferences?: { formats: { value: object; changedAt: number } } }
     const what = body.code ?? body.token!
     const id = opens.get(what)
     if (path === '/end') return opens.delete(what), Response.json({ ok: true })
     if (!id) return Response.json({ error: 'unknown' }, { status: 404 })
     if (path === '/name') players[id].name = body.name!
+    const sent = body.preferences?.formats
+    if (sent && sent.changedAt > (formats[id]?.changedAt ?? -1)) formats[id] = sent
+    const preferences = { locale: null, formats: formats[id] ?? null }
+    if (path === '/preferences') return Response.json({ preferences })
     const token = path === '/code' || path === '/adopt' ? `token-${++count}` : what
     if (path === '/code') opens.delete(what)
     opens.set(token, id)
-    return Response.json({ token, user: { id, ...players[id] }, expiresAt: Date.now() + YEAR_MS, ...(path === '/adopt' && { remember: 'r' }) })
+    return Response.json({ token, user: { id, ...players[id] }, expiresAt: Date.now() + YEAR_MS, preferences, ...(path === '/adopt' && { remember: 'r' }) })
   })
 })
 afterEach(() => {
@@ -192,6 +199,39 @@ test('a new name is the service’s first', async () => {
   isUp = false
   expect((await a.ask('/api/me/name', { name: '霜' })).status).toBe(503)
   expect((await a.me()).user?.name).toBe('冰 雹')
+})
+
+test('the formats are the player’s on every site: the latest choice holds, and one the service did not hear is told it again', async () => {
+  const chosen = (region: string | null) => ({ region, date: null, hours: null, number: null, currency: null })
+  const here = () => db.prepare("SELECT formats FROM users WHERE id = 'w'").get()!.formats as string | null
+  const choose = (region: string | null) => a.ask('/api/me/formats', { formats: chosen(region) })
+  const a = new Browser()
+  await a.ask('/api/auth/code', { code: 'code-w' })
+  expect([here(), formats]).toEqual([null, {}])
+  await choose('ja-JP')
+  expect(formats.w).toEqual({ value: chosen('ja-JP'), changedAt: Date.now() })
+  // Chosen elsewhere: here at the next check, and in what it answers.
+  vi.advanceTimersByTime(10 * 60_000)
+  formats.w = { value: chosen('de-DE'), changedAt: Date.now() - 1 }
+  expect(((await a.me()).user as unknown as { formats: string }).formats).toBe(JSON.stringify(chosen('de-DE')))
+  // Not heard, then told at the next check; all automatic is a choice as any.
+  isUp = false
+  await choose(null)
+  expect([JSON.parse(here()!), formats.w.value]).toEqual([chosen(null), chosen('de-DE')])
+  isUp = true
+  vi.advanceTimersByTime(10 * 60_000)
+  await a.me()
+  expect([JSON.parse(here()!), formats.w.value]).toEqual([chosen(null), chosen(null)])
+  // One from before this was kept gives way to any there is, and else is the service's too.
+  db.prepare("UPDATE users SET formats = ?, formats_changed_at = 0").run(JSON.stringify(chosen('fr-FR')))
+  opens.set('code-2', 'w')
+  await a.ask('/api/auth/code', { code: 'code-2' })
+  expect(JSON.parse(here()!)).toEqual(chosen(null))
+  db.prepare("UPDATE users SET formats = ?, formats_changed_at = 0").run(JSON.stringify(chosen('fr-FR')))
+  formats = {}
+  opens.set('code-3', 'w')
+  await a.ask('/api/auth/code', { code: 'code-3' })
+  expect(formats.w).toEqual({ value: chosen('fr-FR'), changedAt: 0 })
 })
 
 test('with the service on, this site signs no one in by itself; without it, as ever', async () => {

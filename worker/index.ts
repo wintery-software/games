@@ -10,7 +10,8 @@
 // The player is the one signed in (the cookie).
 //
 // And the reports of a problem met in a game (worker/reports.ts), and the admin screen's own requests
-// (worker/admin.ts). And, for anyone, whether the database and the rooms work (worker/health.ts).
+// (worker/admin.ts). And, for anyone, whether the database and the rooms work (worker/health.ts). The time players play is counted, and
+// every few minutes reported to the account service (worker/plays.ts).
 
 import { isCode, newCode } from '../src/shared/codes'
 import { handleAdmin, type AdminEnv } from './admin'
@@ -20,6 +21,7 @@ import { BlackjackTable } from './blackjack'
 import { DoudizhuTable } from './doudizhu'
 import { GandengyanTable } from './gandengyan'
 import { handleHealth } from './health'
+import { handlePlays, reportPlays } from './plays'
 import { changeChips, chipsChange, devChips, gandengyanClassicTable } from './seats'
 import { handleReports } from './reports'
 import { handleShop } from './shop'
@@ -81,6 +83,9 @@ export default {
     // What is bought with chips (shop.ts).
     const shop = await handleShop(request, env, user)
     if (shop) return shop
+    // How long it was played, for a game with no room (plays.ts).
+    const plays = await handlePlays(request, env, user)
+    if (plays) return plays
     // anycube's workshop: the levels players publish (workshop.ts).
     const workshop = await handleWorkshop(request, env, user)
     if (workshop) return workshop
@@ -127,5 +132,8 @@ export default {
     }
     if (request.method !== 'GET') return new Response('Not found', { status: 404 })
     return Response.json({ back: await roomOf(env, game, code).back(user.id) })
+  },
+  async scheduled(_event, env) {
+    await reportPlays(env)
   },
 } satisfies ExportedHandler<Env>
