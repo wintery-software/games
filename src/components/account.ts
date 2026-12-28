@@ -155,11 +155,11 @@ async function signedIn(res: Response): Promise<'ok'> {
 }
 
 /** What went wrong signing in, for the page to say; null when the person cancelled. */
-export type Failure = 'unknown' | 'failed' | 'name' | 'username' | 'taken' | null
+export type Failure = 'unknown' | 'limit' | 'failed' | 'name' | 'username' | 'taken' | null
 
-/** Why the server makes no account: its username or its name will not do, or another has the username. */
+/** Why no account is made: its username or its name will not do, another has the username, or (`limit`) this network has made too many today. */
 async function refusal(res: Response): Promise<Failure> {
-  return res.status === 409 ? 'taken' : res.status === 400 ? ((await res.json()) as { error: 'name' | 'username' }).error : 'failed'
+  return res.status === 429 ? 'limit' : res.status === 409 ? 'taken' : res.status === 400 ? ((await res.json()) as { error: 'name' | 'username' }).error : 'failed'
 }
 
 function failure(e: unknown): Failure {
@@ -189,7 +189,7 @@ export async function createPasskey(username: string, name: string): Promise<Fai
     const { ticket, options } = await start.json()
     const response = await startRegistration({ optionsJSON: options })
     const res = await postAuth('/api/auth/passkey/new/verify', { ticket, response })
-    if (!res.ok) return res.status === 409 ? 'taken' : 'failed'
+    if (!res.ok) return res.status === 400 ? 'failed' : await refusal(res)
     return await signedIn(res)
   } catch (e) {
     return failure(e)
