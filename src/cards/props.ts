@@ -381,10 +381,10 @@ function inGroups(...groups: THREE.BufferGeometry[][]) {
 const chipMats = new Map<Chip, THREE.Material[]>()
 
 /** A clay chip's materials, for chipGeometry's groups: clay a little waxy, the inlay smoother. */
-function clayMaterials(chip: Chip) {
+function clayMaterials(chip: Chip, isBlank = false) {
   const size = 512
   const face = new THREE.MeshPhysicalMaterial({
-    map: texture(canvas(size, size, (g) => paintChipFace(g, chip, size))),
+    map: texture(canvas(size, size, (g) => paintChipFace(g, chip, size, 'color', isBlank))),
     roughnessMap: texture(canvas(size, size, (g) => paintChipFace(g, chip, size, 'rough')), false),
     // The moulding: the ring of diamonds raised, a groove round it, the inlay set a little down.
     normalMap: normalFromHeight(canvas(size, size, (g) => paintChipFace(g, chip, size, 'height')), 2.2),
@@ -687,15 +687,30 @@ export function chipMaterials(chip: Chip) {
   return m
 }
 
+const blankMats = new Map<Chip, THREE.Material[]>()
+
+/** As chipMaterials, with nothing printed on the chip (see paintChipFace): told from the others by its colour alone. */
+export function blankChipMaterials(chip: Chip) {
+  let m = blankMats.get(chip)
+  if (!m) {
+    const p = PREMIUM[chip]
+    m = p ? premiumMaterials(chip, p) : clayMaterials(chip, true)
+    // (A stone's or a metal's print is its last material.)
+    if (p) m[m.length - 1].visible = false
+    blankMats.set(chip, m)
+  }
+  return m
+}
+
 /**
  * What the lamp's shadow map draws instanced things with: not the material three has for everything, which it makes
  * again at each turn from instanced to not, every picture.
  */
 const instancedDepth = new THREE.MeshDepthMaterial()
 
-/** Chips of one value, room for `n` of them, none yet. */
-export function chipMeshFor(chip: Chip, n: number) {
-  const m = new THREE.InstancedMesh(chipGeometryFor(chip), chipMaterials(chip), n)
+/** Chips of one value, room for `n` of them, none yet; `isBlank`: with nothing printed on them. */
+export function chipMeshFor(chip: Chip, n: number, isBlank = false) {
+  const m = new THREE.InstancedMesh(chipGeometryFor(chip), isBlank ? blankChipMaterials(chip) : chipMaterials(chip), n)
   m.count = 0
   m.castShadow = m.receiveShadow = true
   m.customDepthMaterial = instancedDepth

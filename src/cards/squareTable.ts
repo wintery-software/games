@@ -17,41 +17,42 @@ const FELT_R = 50
 const FRAME = 70
 export const FRAME_TOP = 24
 
-/** A rounded square, `half` mm each side of the middle, corners `r` round (in the shape's own x, y). */
-function roundedSquare<P extends THREE.Path>(path: P, half: number, r: number): P {
-  path.moveTo(-half + r, -half)
-  path.lineTo(half - r, -half)
-  path.quadraticCurveTo(half, -half, half, -half + r)
-  path.lineTo(half, half - r)
-  path.quadraticCurveTo(half, half, half - r, half)
-  path.lineTo(-half + r, half)
-  path.quadraticCurveTo(-half, half, -half, half - r)
-  path.lineTo(-half, -half + r)
-  path.quadraticCurveTo(-half, -half, -half + r, -half)
+/** A rounded rectangle, `hx` and `hy` mm each side of the middle, corners `r` round (in the shape's own x, y). */
+function roundedRect<P extends THREE.Path>(path: P, hx: number, hy: number, r: number): P {
+  path.moveTo(-hx + r, -hy)
+  path.lineTo(hx - r, -hy)
+  path.quadraticCurveTo(hx, -hy, hx, -hy + r)
+  path.lineTo(hx, hy - r)
+  path.quadraticCurveTo(hx, hy, hx - r, hy)
+  path.lineTo(-hx + r, hy)
+  path.quadraticCurveTo(-hx, hy, -hx, hy - r)
+  path.lineTo(-hx, -hy + r)
+  path.quadraticCurveTo(-hx, -hy, -hx + r, -hy)
   return path
 }
 
 /** The grain along x, across the top and down the sides, in the wood picture's own measure. */
-function woodUV(geo: THREE.BufferGeometry) {
+function woodUV(geo: THREE.BufferGeometry, hx: number, hz: number) {
   const p = geo.getAttribute('position')
   const uv = geo.getAttribute('uv')
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i)
     const z = p.getZ(i)
     // Each side's grain runs along that side.
-    const along = Math.abs(x) > Math.abs(z) ? z : x
-    uv.setXY(i, along / MAHOGANY_STRIP.length + (Math.abs(x) > Math.abs(z) ? 0.37 : 0), (Math.max(Math.abs(x), Math.abs(z)) + p.getY(i)) / MAHOGANY_STRIP.width)
+    const isSide = Math.abs(x) - hx > Math.abs(z) - hz
+    uv.setXY(i, (isSide ? z : x) / MAHOGANY_STRIP.length + (isSide ? 0.37 : 0), ((isSide ? Math.abs(x) : Math.abs(z)) + p.getY(i)) / MAHOGANY_STRIP.width)
   }
   uv.needsUpdate = true
 }
 
-export function buildSquareTable() {
+/** The table, its baize `hx` mm each side of the middle across and `hz` towards the player: square unless told otherwise. */
+export function buildSquareTable(hx = FELT, hz = FELT) {
   const group = new THREE.Group()
 
   // The baize: plain green cloth, its nap the blackjack felt's.
   const nap = feltNap(29)
   nap.map.repeat.set((FELT * 2) / nap.mm, (FELT * 2) / nap.mm)
-  const feltShape = roundedSquare(new THREE.Shape(), FELT + 6, FELT_R)
+  const feltShape = roundedRect(new THREE.Shape(), hx + 6, hz + 6, FELT_R)
   const feltGeo = new THREE.ShapeGeometry(feltShape, 8)
   feltGeo.rotateX(-Math.PI / 2)
   const felt = new THREE.Mesh(
@@ -87,31 +88,31 @@ export function buildSquareTable() {
     clearcoatRoughness: 1,
     clearcoatRoughnessMap: lacquer,
   })
-  const ring = roundedSquare(new THREE.Shape(), FELT + FRAME, FELT_R + FRAME)
-  ring.holes.push(roundedSquare(new THREE.Path(), FELT, FELT_R))
+  const ring = roundedRect(new THREE.Shape(), hx + FRAME, hz + FRAME, FELT_R + FRAME)
+  ring.holes.push(roundedRect(new THREE.Path(), hx, hz, FELT_R))
   const bevel = 9
   const frameGeo = new THREE.ExtrudeGeometry(ring, { depth: FRAME_TOP + 40 - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: 8, bevelSegments: 6, curveSegments: 20 })
   frameGeo.rotateX(-Math.PI / 2)
   frameGeo.translate(0, -40 + bevel, 0)
-  woodUV(frameGeo)
+  woodUV(frameGeo, hx, hz)
   const frame = new THREE.Mesh(frameGeo, wood)
   frame.castShadow = frame.receiveShadow = true
   group.add(frame)
 
   // Under it: the apron and four legs, down to the floor 760 mm below the baize.
-  const apronGeo = new THREE.BoxGeometry((FELT + FRAME - 30) * 2, 90, (FELT + FRAME - 30) * 2)
+  const apronGeo = new THREE.BoxGeometry((hx + FRAME - 30) * 2, 90, (hz + FRAME - 30) * 2)
   apronGeo.translate(0, -40 - 45, 0)
-  woodUV(apronGeo)
+  woodUV(apronGeo, hx, hz)
   const apron = new THREE.Mesh(apronGeo, wood)
   apron.castShadow = apron.receiveShadow = true
   group.add(apron)
   const legGeo = new THREE.BoxGeometry(60, 640, 60)
   legGeo.translate(0, -760 + 320, 0)
-  woodUV(legGeo)
+  woodUV(legGeo, hx, hz)
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const leg = new THREE.Mesh(legGeo, wood)
-      leg.position.set(sx * (FELT + FRAME - 70), 0, sz * (FELT + FRAME - 70))
+      leg.position.set(sx * (hx + FRAME - 70), 0, sz * (hz + FRAME - 70))
       leg.castShadow = leg.receiveShadow = true
       group.add(leg)
     }

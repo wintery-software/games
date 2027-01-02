@@ -506,9 +506,10 @@ const SPOT_W = 0.045
 /**
  * A chip's face, to fit a square canvas of `size` px: clay of the house colour with six edge spots,
  * a ring of moulded marks, and a printed paper inlay in the middle with the value. `rough` paints
- * its roughness instead (the clay matt, the inlay's coating smoother).
+ * its roughness instead (the clay matt, the inlay's coating smoother). `isBlank`: nothing printed on it, and clay
+ * again inside the inlay's rings: its colour alone.
  */
-export function paintChipFace(g: G, chip: Chip, size: number, mode: 'color' | 'rough' | 'height' = 'color') {
+export function paintChipFace(g: G, chip: Chip, size: number, mode: 'color' | 'rough' | 'height' = 'color', isBlank = false) {
   const look = CHIP_LOOK[chip]
   const R = CHIP_D / 2
   const rnd = seeded(chip * 13)
@@ -584,24 +585,30 @@ export function paintChipFace(g: G, chip: Chip, size: number, mode: 'color' | 'r
   g.lineWidth = 0.7
   g.stroke()
   g.beginPath()
-  g.arc(0, 0, inlay - 4.2, 0, Math.PI * 2)
-  g.lineWidth = 0.25
-  g.stroke()
-  g.fillStyle = look.ink
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  const big = look.label.length >= 4 ? 6.2 : look.label.length === 3 ? 7.4 : 9
-  g.font = `700 ${big}px ${SERIF}`
-  g.fillText(look.label, 0, 0.5)
-  g.font = `700 1.75px Geist, "Helvetica Neue", Arial, sans-serif`
-  const word = 'WINTERY · GAMES · '
-  const around = word.length
-  for (let i = 0; i < around; i++) {
-    const a = -Math.PI / 2 + ((i - around / 2) / around) * Math.PI * 2 * 0.98
-    g.save()
-    g.rotate(a + Math.PI / 2)
-    g.fillText(word[i], 0, -(inlay - 2.55))
-    g.restore()
+  if (isBlank) {
+    g.arc(0, 0, inlay - 2.25, 0, Math.PI * 2)
+    g.fillStyle = look.clay
+    g.fill()
+  } else {
+    g.arc(0, 0, inlay - 4.2, 0, Math.PI * 2)
+    g.lineWidth = 0.25
+    g.stroke()
+    g.fillStyle = look.ink
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    const big = look.label.length >= 4 ? 6.2 : look.label.length === 3 ? 7.4 : 9
+    g.font = `700 ${big}px ${SERIF}`
+    g.fillText(look.label, 0, 0.5)
+    g.font = `700 1.75px Geist, "Helvetica Neue", Arial, sans-serif`
+    const word = 'WINTERY · GAMES · '
+    const around = word.length
+    for (let i = 0; i < around; i++) {
+      const a = -Math.PI / 2 + ((i - around / 2) / around) * Math.PI * 2 * 0.98
+      g.save()
+      g.rotate(a + Math.PI / 2)
+      g.fillText(word[i], 0, -(inlay - 2.55))
+      g.restore()
+    }
   }
   // Flecks in the clay, a little paler and darker than it.
   for (let i = 0; i < 160; i++) {
