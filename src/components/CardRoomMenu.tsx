@@ -51,6 +51,17 @@ const GAMES: Entry[] = [
       ...(DEV_PANEL_ENABLED ? [{ href: '/cards/gandengyan/manager/', title: '卡牌管理器', art: 'gandengyan' as const }] : []),
     ],
   },
+  {
+    id: 'chipmerchant',
+    name: '筹码商人',
+    art: 'chipmerchant',
+    tile: CASINO_TILE,
+    // (Its own film is still to be shot: till then, the square table's.)
+    scene: 'doudizhu',
+    note: '二至四人 · 人机 · 先得 15 分者胜',
+    start: { label: '入座', href: '/cards/chipmerchant/' },
+    activities: [{ href: '/cards/chipmerchant/', title: '筹码商人', art: 'chipmerchant' }],
+  },
 ]
 
 export default function CardRoomMenu() {

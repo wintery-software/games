@@ -43,6 +43,7 @@ describe('the search', () => {
     expect(first('wuxian')).toBe('干瞪眼：无限')
     expect(first('21d')).toBe('21点')
     expect(names('zsbq')).toEqual(['中式八球'])
+    expect(first('cmsr')).toBe('筹码商人')
     expect(first('sjsjx')).toBe('随机世界线 · Anycube')
     expect(first('cygf')).toBe('创意工坊 · Anycube')
   })
@@ -68,8 +69,8 @@ describe('the search', () => {
   })
 
   test('by the kind of game: its room or its tags', () => {
-    expect(names('棋牌')).toEqual(['21点', '斗地主', '干瞪眼', '干瞪眼：无限'])
-    expect(names('扑克')).toEqual(['21点', '斗地主', '干瞪眼', '干瞪眼：无限'])
+    expect(names('棋牌')).toEqual(['21点', '斗地主', '干瞪眼', '干瞪眼：无限', '筹码商人'])
+    expect(names('扑克')).toEqual(['21点', '斗地主', '干瞪眼', '干瞪眼：无限', '筹码商人'])
     expect(names('台球')).toEqual(['中式八球'])
     // (Every Flash game, the Crazy Flashers first, whose name has the word in it.)
     expect(names('flash').sort()).toEqual([...new Set(find('', 'flash').map((l) => l.name))].sort())
@@ -94,7 +95,7 @@ describe('the search', () => {
   })
 
   test('every word must fit', () => {
-    expect(names('棋牌 人机')).toEqual(['斗地主', '干瞪眼', '干瞪眼：无限'])
+    expect(names('棋牌 人机')).toEqual(['斗地主', '干瞪眼', '干瞪眼：无限', '筹码商人'])
     expect(first('八球 人机')).toBe('中式八球 · 人机对战')
     expect(first('zsbq 双人')).toBe('中式八球 · 双人对战')
     expect(find('斗地主 台球')).toEqual([])

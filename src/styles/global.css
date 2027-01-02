@@ -376,6 +376,17 @@ html {
   animation: card-pop 0.18s cubic-bezier(0.34, 1.4, 0.64, 1) both;
 }
 
+/* What has just happened on a table, said in its middle: in, held, and out by itself once it has been read. */
+@keyframes news {
+  from {
+    opacity: 0;
+    scale: 0.9;
+  }
+}
+.news {
+  animation: news 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 /* A card shown to all with no motion wanted: a short fade. */
 @keyframes face-in {
   from {
@@ -554,6 +565,7 @@ html {
   .rise,
   .float-up,
   .card-pop,
+  .news,
   .thrown,
   .beam,
   .beam-head,

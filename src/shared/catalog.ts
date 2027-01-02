@@ -18,6 +18,7 @@ export const CATALOG: CatalogGame[] = [
   { id: 'doudizhu', name: { 'zh-CN': '斗地主', en: 'Dou Dizhu' }, path: '/cards/doudizhu/', icon: 'doudizhu' },
   { id: 'gandengyan_classic', name: { 'zh-CN': '干瞪眼', en: 'Gan Deng Yan' }, path: '/cards/gandengyan/classic/', icon: 'gandengyan-classic' },
   { id: 'gandengyan_infinite', name: { 'zh-CN': '干瞪眼：无限', en: 'Gan Deng Yan: Infinite' }, path: '/cards/gandengyan/', icon: 'gandengyan' },
+  { id: 'chip_merchant', name: { 'zh-CN': '筹码商人', en: 'Chip Merchant' }, path: '/cards/chipmerchant/', icon: 'chipmerchant' },
   { id: 'anycube', name: { 'zh-CN': 'Anycube', en: 'Anycube' }, path: '/puzzles/anycube/', icon: 'anycube' },
   { id: 'anycube_mirage', name: { 'zh-CN': 'Anycube Mirage', en: 'Anycube Mirage' }, path: '/puzzles/anycube/mirage/', icon: 'anycube' },
   // (In English, the first of its names that is.)

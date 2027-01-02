@@ -32,6 +32,7 @@ const ROOMS: Entry[] = [
       { href: '/cards/doudizhu/', title: '斗地主', art: 'doudizhu' },
       { href: '/cards/gandengyan/classic/', title: '干瞪眼', art: 'gandengyan-classic' },
       { href: '/cards/gandengyan/', title: '干瞪眼：无限', art: 'gandengyan' },
+      { href: '/cards/chipmerchant/', title: '筹码商人', art: 'chipmerchant' },
     ],
   },
   {

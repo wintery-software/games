@@ -8,7 +8,7 @@ import { GAMES as FLASH_GAMES, hrefOf, parentOf, SERIES as FLASH_SERIES, seriesH
 /**
  * The screens, by path: each one's page title; its name in the top bar (Bar.tsx), if it shows one;
  * the screen its back button goes up to; whether it is a game (no menu glow), and one played signed out too
- * (`canPlaySignedOut`: the Flash games, which keep nothing on the site's side: their sign-in may be skipped); whether it is a menu deeper than the
+ * (`canPlaySignedOut`: the Flash games and the chip merchant, which keep nothing on the site's side: their sign-in may be skipped); whether it is a menu deeper than the
  * rooms (`isMenu`: a Flash series', with the settings as a room has them); and the page's colour.
  *
  * The colour is the page's own and the browser's round it: on an iPhone, an app on the home screen
@@ -31,6 +31,8 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   // 干瞪眼：无限 is the game with skill cards; 干瞪眼, the classic game without them.
   '/cards/gandengyan/': { title: '干瞪眼：无限 · Games', name: '干瞪眼：无限', parent: '/cards/', game: true, color: '#040303' },
   '/cards/gandengyan/classic/': { title: '干瞪眼 · Games', name: '干瞪眼', parent: '/cards/', game: true, color: '#040303' },
+  // (Its bar holds the nobles in the middle instead.)
+  '/cards/chipmerchant/': { title: '筹码商人 · Games', parent: '/cards/', game: true, canPlaySignedOut: true, color: '#040303' },
   // The admin screen, for the site's admins (Admin.tsx), from the settings.
   '/admin/': { title: '管理后台 · Games', name: '管理后台', parent: '/settings/', color: '#040303' },
   // On the dev server only (CardRoomMenu.tsx).

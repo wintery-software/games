@@ -22,7 +22,7 @@ test('each has an id, both names, a screen of the site and a picture large enoug
 // They are never changed: the players' time is kept by them.
 test('the ids are as they were', () => {
   expect(CATALOG.map(({ id }) => id)).toEqual(
-    expect.arrayContaining(['eight_ball', 'blackjack', 'doudizhu', 'gandengyan_classic', 'gandengyan_infinite', 'anycube', 'anycube_mirage', 'orbox_b', 'super_metal_armor', 'crazy_flasher_1', 'crazy_flasher_2', 'crazy_flasher_3', 'crazy_flasher_4', 'crazy_flasher_5']),
+    expect.arrayContaining(['eight_ball', 'blackjack', 'doudizhu', 'gandengyan_classic', 'gandengyan_infinite', 'chip_merchant', 'anycube', 'anycube_mirage', 'orbox_b', 'super_metal_armor', 'crazy_flasher_1', 'crazy_flasher_2', 'crazy_flasher_3', 'crazy_flasher_4', 'crazy_flasher_5']),
   )
 })
 

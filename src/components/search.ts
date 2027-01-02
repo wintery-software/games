@@ -57,6 +57,7 @@ export const LISTINGS: Listing[] = [
   { href: '/cards/doudizhu/', name: '斗地主', room: 'cards', art: 'doudizhu', aliases: ['Doudizhu', 'Fight the Landlord', 'landlord'], tags: ['扑克', '联机', '多人', '人机', '三人'] },
   { href: '/cards/gandengyan/classic/', name: '干瞪眼', room: 'cards', art: 'gandengyan-classic', aliases: ['Gandengyan', '经典'], tags: ['扑克', '联机', '多人', '人机'] },
   { href: '/cards/gandengyan/', name: '干瞪眼：无限', room: 'cards', art: 'gandengyan', aliases: ['Gandengyan', 'Infinite', '技能'], tags: ['扑克', '卡牌', '法术', '策略', '联机', '多人', '人机'] },
+  { href: '/cards/chipmerchant/', name: '筹码商人', room: 'cards', art: 'chipmerchant', aliases: ['Chip Merchant', '筹码', '商人'], tags: ['卡牌', '策略', '桌游', '人机', '单人'] },
   { href: '/puzzles/anycube/', name: ANYCUBE.name, room: 'puzzles', art: 'anycube', aliases: ANYCUBE_WORDS, tags: ['益智', '3D', '单人', '关卡'] },
   { href: '/puzzles/anycube/?pick', name: ANYCUBE.name, note: '选择世界线', room: 'puzzles', art: 'puzzles', aliases: ANYCUBE_WORDS, tags: ['益智', '3D', '单人', '关卡', '选关'] },
   { href: '/puzzles/anycube/random/', name: '随机世界线', note: ANYCUBE.name, room: 'puzzles', art: 'puzzles', aliases: ['random', '随机', '种子', 'seed'], tags: ['益智', '3D', '单人'] },

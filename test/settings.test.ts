@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
 
 import { blackjackTuning } from '@/cards/blackjack/tuning'
+import { chipmerchantTuning } from '@/cards/chipmerchant/tuning'
 import { doudizhuTuning } from '@/cards/doudizhu/tuning'
 import { anycubeTuning } from '@/puzzles/anycube/tuning'
 import { gandengyanTuning } from '@/cards/gandengyan/tuning'
@@ -19,8 +20,8 @@ import { billiardsTuning } from '@/billiards/tuning'
 import { type Knob, type Tunable, schemaFor, tunable } from '@/shared/tunable'
 import { SETTINGS_DIR, checkSettings, settings, settingsAjv } from '../scripts/settings.mjs'
 
-const ALL: Tunable[] = [renderingTuning, billiardsTuning, blackjackTuning, doudizhuTuning, anycubeTuning, gandengyanTuning]
-const GAMES: Tunable[] = [billiardsTuning, blackjackTuning, doudizhuTuning, anycubeTuning, gandengyanTuning]
+const ALL: Tunable[] = [renderingTuning, billiardsTuning, blackjackTuning, doudizhuTuning, anycubeTuning, gandengyanTuning, chipmerchantTuning]
+const GAMES: Tunable[] = [billiardsTuning, blackjackTuning, doudizhuTuning, anycubeTuning, gandengyanTuning, chipmerchantTuning]
 const read = (dir: string, file: string) => JSON.parse(readFileSync(join(dir, file), 'utf8'))
 const validator = (t: Tunable) => settingsAjv().compile(read(SETTINGS_DIR, `${t.name}.schema.json`))
 const full = (t: Tunable) => ({ $schema: `./${t.name}.schema.json`, ...t.defaults })
