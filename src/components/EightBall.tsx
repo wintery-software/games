@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { useLandscapePhone } from '@/components/layout'
 import { GlassButton, GlassCard, GlassLens, RangeSlider, GlassActionButton, GlassPopover, GlassPopoverContent, GlassPopoverTrigger, GlassMenuCheckboxItem, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuSeparator, GlassInput, GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from '@/components/kit'
+import { useGlass } from '@/components/look'
 import { notify, useReconnecting } from '@/components/status'
 import Confetti from '@/components/Confetti'
 import GameBase from '@/components/GameBase'
@@ -112,6 +113,11 @@ function Targets({ balls, upright }: { balls: number[]; upright?: boolean }) {
   )
 }
 
+/** The power slider's thumb (RangeSlider's `lg`) along its track, px: half its length, and how far in from the track's ends the value runs. */
+type Thumb = { half: number; inset: number }
+const GLASS_THUMB: Thumb = { half: 37, inset: 0 }
+const PLAIN_THUMB: Thumb = { half: 24, inset: 24 }
+
 /**
  * The power slider. Letting go of it strikes, unless the player asked for a strike button (a stray
  * touch then only sets the power): the button strikes, once there is power to strike with.
@@ -122,23 +128,24 @@ function Power({ power, enabled, dark, button, upright, onPower, onShoot }: { po
   // Held sideways, the slider is turned upright and its box reads the finger (UprightPower): what the slider reads
   // itself, across, is wrong, so a value it sets is put right at once (a value passed in anew sets it back).
   const [nudge, setNudge] = useState(0)
+  const thumb = useGlass() ? GLASS_THUMB : PLAIN_THUMB
   const slider = (
     <RangeSlider
       label="力度"
       showValue={false}
-      size="sm"
+      size="lg"
       color={dark ? '#7dd3fc' : '#0284c7'}
       theme={dark ? 'dark' : 'light'}
       value={Math.round(power * 100) + (upright ? (nudge % 2) * 1e-6 : 0)}
       onChange={upright ? () => setNudge((n) => n + 1) : (v) => onPower(v / 100)}
     />
   )
-  // Marks at 25, 50 and 75 under the track (the value runs the track's full width).
-  const marks = [25, 50, 75].map((n) => <span key={n} aria-hidden className="pointer-events-none absolute bottom-0 h-1 w-px -translate-x-1/2 rounded-full bg-slate-400/70 dark:bg-slate-500" style={{ left: `${n}%` }} />)
+  // Marks at 25, 50 and 75 under the track.
+  const marks = [25, 50, 75].map((n) => <span key={n} aria-hidden className="pointer-events-none absolute bottom-0 h-1 w-px -translate-x-1/2 rounded-full bg-slate-400/70 dark:bg-slate-500" style={{ left: `calc(${n}% + ${thumb.inset * (1 - n / 50)}px)` }} />)
   return (
     <div className={`flex items-center gap-4 transition-opacity duration-300 ${upright ? 'flex-col' : ''} ${enabled ? '' : 'pointer-events-none opacity-50'}`}>
       {upright ? (
-        <UprightPower power={power} onPower={onPower} onShoot={button ? undefined : onShoot}>
+        <UprightPower power={power} thumb={thumb} onPower={onPower} onShoot={button ? undefined : onShoot}>
           {slider}
           {marks}
         </UprightPower>
@@ -163,14 +170,18 @@ function Power({ power, enabled, dark, button, upright, onPower, onShoot }: { po
  * drag from where it is; elsewhere, straight there. A finger on the slider is the slider's too, so its thumb
  * turns to glass while held; the value is this box's alone (the slider's own, read across, is put right: Power).
  */
-function UprightPower({ power, onPower, onShoot, children }: { power: number; onPower: (p: number) => void; onShoot?: () => void; children: React.ReactNode }) {
+function UprightPower({ power, thumb, onPower, onShoot, children }: { power: number; thumb: Thumb; onPower: (p: number) => void; onShoot?: () => void; children: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   const drag = useRef<{ id: number; y0: number; from: number } | null>(null)
+  const clamp = (f: number) => Math.min(1, Math.max(0, f))
+  /** The power where the finger is (`f`, past the ends too), and whether it is on the thumb. */
   const at = (e: React.PointerEvent) => {
     const r = box.current!.getBoundingClientRect()
-    return { f: (e.clientY - r.top) / r.height, h: r.height }
+    const y = e.clientY - r.top
+    const run = r.height - 2 * thumb.inset
+    const centre = Math.min(r.height - thumb.half, Math.max(thumb.half, thumb.inset + power * run))
+    return { f: (y - thumb.inset) / run, isOnThumb: Math.abs(y - centre) <= thumb.half }
   }
-  const clamp = (f: number) => Math.min(1, Math.max(0, f))
   return (
     <div
       ref={box}
@@ -181,10 +192,9 @@ function UprightPower({ power, onPower, onShoot, children }: { power: number; on
         unlock()
         // Held by the slider (it takes the finger on its track), or else by this box.
         if (!(e.target as Element).hasPointerCapture(e.pointerId)) e.currentTarget.setPointerCapture(e.pointerId)
-        const { f, h } = at(e)
-        const near = Math.abs(f - power) * h < 24
-        drag.current = { id: e.pointerId, y0: f, from: near ? power : clamp(f) }
-        if (!near) onPower(clamp(f))
+        const { f, isOnThumb } = at(e)
+        drag.current = { id: e.pointerId, y0: f, from: isOnThumb ? power : clamp(f) }
+        if (!isOnThumb) onPower(clamp(f))
       }}
       // Before the slider hears it (its moves are read across, a frame late): the finger's move is this box's alone.
       onPointerMoveCapture={(e) => {
