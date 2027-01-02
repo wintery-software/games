@@ -160,17 +160,35 @@ export function GlassSelect({ label, options, value, defaultValue, onValueChange
   )
 }
 
-export function RangeSlider({ value, onChange, min = 0, max = 100, step = 1, label, name, className = '' }: Any) {
+/**
+ * shadcn's slider as it comes, a finger taking it 12 px above and below; or `lg`, one played with: a channel as thick
+ * as a 48 px row, its round thumb inside it. The value then runs between the centres of the channel's round ends, set by
+ * padding and not by the slider's own `edge`, which measures the page and so is wrong in a slider turned upright.
+ */
+const SLIDER = {
+  md: { className: '*:py-3' },
+  lg: {
+    thumbAlignment: 'center',
+    className:
+      'px-6 **:data-[slot=slider-track]:-mx-6 **:data-[slot=slider-track]:rounded-full **:data-[slot=slider-track]:px-6 **:data-[slot=slider-track]:data-horizontal:h-12 **:data-[slot=slider-track]:data-horizontal:w-auto **:data-[slot=slider-range]:-ml-6 **:data-[slot=slider-range]:box-content **:data-[slot=slider-range]:rounded-full **:data-[slot=slider-range]:px-6 **:data-[slot=slider-thumb]:size-10 **:data-[slot=slider-thumb]:rounded-full',
+  },
+} as const
+
+export function RangeSlider({ value, onChange, min = 0, max = 100, step = 1, label, name, color, size = 'md', className = '' }: Any) {
+  const sized = size === 'lg' ? SLIDER.lg : SLIDER.md
   return (
     <Slider
       aria-label={label}
       name={name}
-      className={cn('w-full max-w-md *:py-3', className)}
+      {...sized}
+      className={cn('w-full max-w-md', sized.className, className)}
+      style={color && { '--primary': color }}
       min={min}
       max={max}
       step={step}
-      value={value}
-      onValueChange={(v: Any) => onChange?.(Array.isArray(v) ? v[0] : v)}
+      // A list of one: for a bare number shadcn's slider puts in two thumbs, and the one too many takes every press for nothing.
+      value={[value]}
+      onValueChange={(v: Any) => onChange?.(v[0])}
     />
   )
 }
