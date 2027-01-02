@@ -14,6 +14,9 @@ import { bytes } from '@/layouts/files'
 // unfa, its harsh top taken off), and bomb-rumble (the low roll a blast leaves, a cannon's tail with only its lows kept,
 // freesound.org/s/675608, craigsmith).
 //
+// A table's bell (turn-bell), struck twice, is a recording as well: "Ding", Nicholas Judy, in The Designer's Choice UCS
+// Collection (archive.org/details/Designers-Choice-Collection-Bells), CC0; tuned down a fifth part, its harsh top off.
+//
 // The sounds not recorded are made here: a win's, two small coins (coinSamples), soft and short, as a
 // round is quick and it is heard often; and dou dizhu's bids (bidSamples), a xylophone's notes, a note a
 // point rising, and two falling for no bid or a pass.
@@ -27,6 +30,7 @@ const FILES = {
   chip1: names('chip-lay', 3),
   chip2: names('chips-stack', 6),
   chip3: names('chips-handle', 6),
+  turnBell: ['turn-bell'],
   trapSet: ['trap-set'],
   trapGem: ['trap-gem'],
   trap: ['trap-snap'],
@@ -234,6 +238,11 @@ export function chipSound(kind: 1 | 2 | 3, inMs = 0) {
 /** The player's own hand or deal won: two small coins, one just after the other. */
 export function winSound() {
   play('coin', 0.1)
+}
+
+/** The table's bell, struck twice: the player's turn. */
+export function turnBellSound(inMs = 0) {
+  play('turnBell', 0.45, inMs, true)
 }
 
 /** A bid of `points` (1 to 3; 0, no bid, or a pass in play), as it shows on the table: see bidSamples. */

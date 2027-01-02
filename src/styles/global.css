@@ -387,6 +387,85 @@ html {
   animation: news 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* A table's sign over the player's turn (TurnSign.tsx): its bulbs running, its bell struck twice, each letter up in turn. */
+@keyframes sign-in {
+  from {
+    opacity: 0;
+    scale: 0.7;
+    rotate: -3deg;
+  }
+}
+.sign-in {
+  animation: sign-in 0.34s cubic-bezier(0.34, 1.5, 0.64, 1) both;
+}
+@keyframes sign-bulb {
+  50% {
+    fill: #a8611a;
+  }
+}
+.sign-bulb {
+  animation: sign-bulb 0.5s steps(1, end) infinite;
+}
+@keyframes sign-letter {
+  from {
+    transform: translateY(9px) scale(0.6);
+    opacity: 0;
+  }
+}
+.sign-letter {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: sign-letter 0.3s cubic-bezier(0.34, 1.6, 0.64, 1) both;
+}
+/* (The strikes are 0.19 s apart, as on the recording, sounds/cards/turn-bell.mp3: the button goes down, the dome shakes, the strokes round it show.) */
+@keyframes bell-press {
+  30% {
+    transform: translateY(5px);
+  }
+}
+.bell-press {
+  animation: bell-press 0.19s ease-out var(--at) 2;
+}
+@keyframes bell-shake {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  20% {
+    transform: rotate(-5deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+  75% {
+    transform: rotate(-2deg);
+  }
+}
+.bell-shake {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: bell-shake 0.19s ease-out var(--at) 3;
+}
+@keyframes bell-ring {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.15);
+  }
+}
+.bell-ring {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: bell-ring 0.19s ease-out var(--at) 1, bell-ring 0.6s ease-out calc(var(--at) + 0.19s) 1;
+}
+
 /* A card shown to all with no motion wanted: a short fade. */
 @keyframes face-in {
   from {
@@ -566,6 +645,12 @@ html {
   .float-up,
   .card-pop,
   .news,
+  .sign-in,
+  .sign-bulb,
+  .sign-letter,
+  .bell-press,
+  .bell-shake,
+  .bell-ring,
   .thrown,
   .beam,
   .beam-head,

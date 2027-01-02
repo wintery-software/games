@@ -6,13 +6,14 @@ import { backFace, cardFace, chipPicture, drawn, nobleFace } from '@/cards/chipm
 import { type Game, HELD_MAX, type Happening, type Move, PLAYERS, canKeep, canTake, heldBy, isLegal, newGame, play, pointsOf, priceFor } from '@/cards/chipmerchant/game'
 import { type Insets, type Layout, type Rect, layoutFor, reach } from '@/cards/chipmerchant/layout'
 import { chipmerchantTuning } from '@/cards/chipmerchant/tuning'
-import { selectSound, setSound, winSound } from '@/cards/sound'
+import { selectSound, setSound, turnBellSound, winSound } from '@/cards/sound'
 import { ACCENT } from '@/components/accent'
 import ChipmerchantCanvas from '@/components/ChipmerchantCanvas'
 import GameBase from '@/components/GameBase'
 import { GlassButton, GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle, GlassMenuGroup, GlassMenuItem, GlassMenuLabel } from '@/components/kit'
 import { cssPx, isLandscapePhone } from '@/components/layout'
 import { go } from '@/components/nav'
+import TurnSign, { SIGN_STRIKE_MS } from '@/components/TurnSign'
 import { useSettings } from '@/components/useSettings'
 import type { DevConfig } from '@/shared/tunable'
 
@@ -35,7 +36,7 @@ const COUNT_NAMES: Record<number, string> = { 2: '二人', 3: '三人', 4: '四�
 /** A robot thinks this long before its move; what it did is said for this long, and 轮到你了 for this (ms). */
 const THINK_MS = 650
 const SAID_MS = 1500
-const TURN_MS = 1000
+const TURN_MS = 1500
 /** From the last move of the game to who won (ms). */
 const WON_MS = 1100
 
@@ -143,6 +144,7 @@ export default function Chipmerchant() {
   const saying = said[0]
   useEffect(() => {
     if (!saying) return
+    if (saying.what.kind === 'turn') turnBellSound(SIGN_STRIKE_MS)
     const t = setTimeout(() => setSaid((s) => s.slice(1)), saying.ms)
     return () => clearTimeout(t)
   }, [saying])
@@ -264,14 +266,12 @@ export default function Chipmerchant() {
           const isOn = game.turn === seat && game.winner === null
           const size = isMe ? 1.25 : 1
           const plate = (
-            <div className={`flex min-w-0 flex-1 items-center rounded-full transition-colors duration-300 ${isOn ? 'bg-sky-200 text-sky-950' : 'bg-black/70'}`} style={{ height: at.plate.h, padding: `0 ${10 * u}px 0 ${2 * u}px`, gap: 6 * u }}>
+            <div className={`flex min-w-0 flex-1 items-center rounded-full transition-colors duration-300 ${isOn ? 'bg-sky-200 text-sky-950' : 'bg-black/70'}`} style={{ height: at.plate.h, padding: `0 ${6 * u}px 0 ${2 * u}px`, gap: 6 * u }}>
               <Face seat={seat} size={at.plate.h - 4 * u} />
               <span className="flex-1 truncate font-medium" style={text(12 * size)}>
                 {isMe ? `${heldBy(p)} / ${HELD_MAX}` : WHO[seat].name}
               </span>
-              <span className="leading-none font-bold" style={text(18 * size)}>
-                {pointsOf(p)}
-              </span>
+              <Cash sum={pointsOf(p)} size={16 * size * u} />
             </div>
           )
           return (
@@ -355,7 +355,7 @@ export default function Chipmerchant() {
                 <li key={seat} className="flex items-center gap-3">
                   <Face seat={seat} size={32} />
                   <span className="flex-1">{WHO[seat].name}</span>
-                  <span className="text-xl font-bold tabular-nums">{pointsOf(game.players[seat])}</span>
+                  <Cash sum={pointsOf(game.players[seat])} size={20} />
                 </li>
               ))}
           </ol>
@@ -397,6 +397,18 @@ function Picture({ of, height }: { of: HTMLCanvasElement; height: number }) {
   return <canvas ref={ref} width={of.width} height={of.height} style={{ height, width: (height * of.width) / of.height }} />
 }
 
+/** What a player has come to, as the cards print it: a banknote with the sum on it. */
+function Cash({ sum, size }: { sum: number; size: number }) {
+  return (
+    <span
+      className="grid flex-none place-items-center rounded-[3px] bg-[#e3edcf] leading-none font-bold text-[#14532d] ring-1 ring-[#14532d] ring-inset"
+      style={{ fontSize: size, minWidth: size * 2.05, padding: `${size * 0.17}px ${size * 0.3}px` }}
+    >
+      ${sum}
+    </span>
+  )
+}
+
 /** What has just happened, large, in the middle of the table: whose turn it is, who took, kept, bought or earned what. */
 function News({ said: { what }, layout }: { said: Said; layout: Layout }) {
   const u = layout.unit
@@ -416,11 +428,15 @@ function News({ said: { what }, layout }: { said: Said; layout: Layout }) {
     }
   }, [what])
   const isChips = what.kind === 'took' || what.kind === 'gaveBack'
-  const isTurn = what.kind === 'turn'
   const VERBS = { took: '拿取', gaveBack: '归还', bought: '购买', kept: '保留', earned: '获得贵族', passed: '略过', won: '获胜' }
   let words: ReactNode
-  if (what.kind === 'turn') words = '轮到你了'
-  else if (what.kind === 'mustGiveBack') words = `请归还 ${what.n} 枚筹码`
+  if (what.kind === 'turn')
+    return (
+      <div role="status" aria-label="轮到你了" className="pointer-events-none absolute -translate-1/2" style={{ left: layout.middle.x, top: layout.middle.y }}>
+        <TurnSign width={330 * u} />
+      </div>
+    )
+  if (what.kind === 'mustGiveBack') words = `请归还 ${what.n} 枚筹码`
   else
     words = (
       <>
@@ -431,8 +447,8 @@ function News({ said: { what }, layout }: { said: Said; layout: Layout }) {
   return (
     <div
       role="status"
-      className={`news pointer-events-none absolute flex w-max -translate-1/2 items-center font-bold whitespace-nowrap ${isTurn ? 'bg-sky-200 text-sky-950' : 'bg-neutral-900 text-white ring-1 ring-white/10'}`}
-      style={{ left: layout.middle.x, top: layout.middle.y, gap: 10 * u, borderRadius: 20 * u, fontSize: (isTurn ? 36 : 21) * u, padding: isTurn ? `${18 * u}px ${36 * u}px` : `${12 * u}px ${20 * u}px` }}
+      className="news pointer-events-none absolute flex w-max -translate-1/2 items-center bg-[#5d0d16] font-bold whitespace-nowrap text-[#fff3d6]"
+      style={{ left: layout.middle.x, top: layout.middle.y, gap: 10 * u, borderRadius: 20 * u, fontSize: 21 * u, padding: `${12 * u}px ${20 * u}px`, boxShadow: `0 0 0 ${3 * u}px #d69a22, inset 0 0 0 ${3.5 * u}px #5d0d16, inset 0 0 0 ${5 * u}px #d69a22` }}
     >
       {words}
       {pictures.map((of, i) => (of ? <Picture key={i} of={of} height={(isChips ? 40 : 86) * u} /> : <span key={i} className="rounded-full bg-amber-400" style={{ width: 40 * u, height: 40 * u }} />))}

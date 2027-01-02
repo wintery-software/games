@@ -58,7 +58,7 @@ const GAMES: Entry[] = [
     tile: CASINO_TILE,
     // (Its own film is still to be shot: till then, the square table's.)
     scene: 'doudizhu',
-    note: '二至四人 · 人机 · 先得 15 分者胜',
+    note: '二至四人 · 人机 · 先兑得 15 美元者胜',
     start: { label: '入座', href: '/cards/chipmerchant/' },
     activities: [{ href: '/cards/chipmerchant/', title: '筹码商人', art: 'chipmerchant' }],
   },
